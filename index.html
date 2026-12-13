@@ -37,6 +37,15 @@
             <strong id="openPendingCount">0</strong>
             <span>Pendências abertas</span>
           </div>
+          <div class="manager-stat">
+            <strong id="evolvedTodayCount">0/0</strong>
+            <span>Evoluídos hoje</span>
+          </div>
+        </div>
+
+        <div class="visit-actions">
+          <button id="nextPatientButton" class="primary" type="button" disabled>Próximo a evoluir</button>
+          <button id="handoffButton" class="secondary" type="button">Resumo de passagem de plantão</button>
         </div>
 
         <div class="pending-header">
@@ -44,6 +53,7 @@
           <button id="addBedButton" class="small secondary" type="button">+ Adicionar leito</button>
         </div>
 
+        <p class="hint reorder-hint">Segure o ícone ⠿ de um leito e arraste para reordenar.</p>
         <div id="bedGrid" class="bed-grid"></div>
 
         <div class="home-actions">
@@ -165,6 +175,13 @@
         </aside>
 
         <form id="noteForm" novalidate autocomplete="off">
+          <section class="evolution-date-bar">
+            <label>Data da evolução
+              <input type="date" name="evolutionDate" id="evolutionDate">
+            </label>
+            <p class="hint">Define o DIH e os dias de antibiótico gravados no texto.</p>
+          </section>
+
           <section>
             <h2>1. Identificação e contexto</h2>
 
@@ -247,11 +264,12 @@
             <h2>3. Exame físico</h2>
             <p class="hint">Marque somente os achados que devem constar no texto.</p>
 
-            <div id="examGroups" class="exam-groups"></div>
+            <div class="exam-tools">
+              <button id="examRepeatButton" class="small secondary" type="button" disabled>Repetir exame da última evolução</button>
+              <button id="examNormalButton" class="small secondary" type="button">Exame normal</button>
+            </div>
 
-            <label class="glasgow">Glasgow (3–15)
-              <input name="glasgow" type="number" min="3" max="15" inputmode="numeric">
-            </label>
+            <div id="examGroups" class="exam-groups"></div>
           </section>
 
           <section>
@@ -283,6 +301,12 @@
             </label>
             <p class="hint">As condutas serão incluídas no texto da evolução e registradas no histórico diário do paciente ao salvar.</p>
 
+            <details id="previousConducts" class="previous-conducts" hidden>
+              <summary id="previousConductsSummary">Condutas anteriores</summary>
+              <ul id="previousConductsList"></ul>
+              <button id="useConductsButton" class="small secondary" type="button">Usar como base no campo Conduta</button>
+            </details>
+
             <div class="pending-header">
               <label>Pendências</label>
               <button id="addPending" class="small secondary" type="button">+ Adicionar</button>
@@ -292,7 +316,8 @@
           </section>
 
           <div class="actions">
-            <button class="primary" type="submit">Gerar evolução</button>
+            <button id="saveCopyButton" class="primary" type="button">Salvar e copiar</button>
+            <button class="secondary" type="submit">Ver texto gerado</button>
             <button id="clearButton" class="secondary" type="button">Limpar formulário</button>
           </div>
         </form>
