@@ -264,9 +264,11 @@ function labsLine() {
   return parts.length ? `Laboratoriais: ${parts.join(" / ")}` : "";
 }
 
-function addPending(text = "") {
+function addPending(text = "", options = {}) {
   const row = document.createElement("div");
-  row.className = "pending-row";
+  const linked = Boolean(options.id);
+  row.className = linked ? "pending-row linked" : "pending-row";
+  if (linked) row.dataset.pendingId = options.id;
 
   row.innerHTML = `
     <input
@@ -274,10 +276,15 @@ function addPending(text = "") {
       aria-label="Descrição da pendência"
       placeholder="Descrever pendência"
       value="${escapeHTML(text)}">
-    <button class="remove" type="button" aria-label="Remover pendência">×</button>
+    ${linked
+      ? `<label class="pending-resolve"><input type="checkbox" class="pending-resolved"> Resolvida</label>`
+      : `<button class="remove" type="button" aria-label="Remover pendência">×</button>`}
   `;
 
-  row.querySelector(".remove").addEventListener("click", () => row.remove());
+  row.querySelector(".remove")?.addEventListener("click", () => {
+    row.remove();
+    schedulePreview();
+  });
   pendingItems.append(row);
 }
 
@@ -310,6 +317,10 @@ function bulletList(label, name) {
 }
 
 function generateNote() {
+  const extras = typeof window.evolutionExtras === "function"
+    ? window.evolutionExtras().filter(Boolean).join("\n")
+    : "";
+
   const header = [
     bulletList("# Diagnóstico(s)", "diagnosticos"),
     textLine("# Alergias", "alergias"),
@@ -350,6 +361,7 @@ function generateNote() {
   const conductSection = section("CONDUTA", conducts.map(item => `- ${item}`));
 
   const pending = [...pendingItems.querySelectorAll(".pending-row")]
+    .filter(row => !row.querySelector(".pending-resolved")?.checked)
     .map(row => row.querySelector('input[type="text"]').value.trim())
     .filter(Boolean);
 
@@ -359,6 +371,7 @@ function generateNote() {
   );
 
   output.value = [
+    extras,
     header,
     last24,
     exam,
@@ -374,11 +387,24 @@ function generateNote() {
   return hasOutput;
 }
 
+let previewTimer = null;
+function schedulePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(generateNote, 250);
+}
+
 renderExamOptions();
 renderLabFields();
 addPending();
 
-document.querySelector("#addPending").addEventListener("click", () => addPending());
+document.querySelector("#addPending").addEventListener("click", () => {
+  addPending();
+  schedulePreview();
+});
+
+// A pré-visualização acompanha o formulário; não há mais necessidade de "gerar" antes de copiar ou salvar.
+form.addEventListener("input", schedulePreview);
+form.addEventListener("change", schedulePreview);
 
 form.addEventListener("submit", event => {
   event.preventDefault();
@@ -394,6 +420,7 @@ form.addEventListener("submit", event => {
 });
 
 document.querySelector("#clearButton").addEventListener("click", () => {
+  clearTimeout(previewTimer);
   form.reset();
   pendingItems.replaceChildren();
   addPending();
@@ -418,6 +445,172 @@ document.querySelector("#copyButton").addEventListener("click", async () => {
 
   setTimeout(() => button.textContent = original, 1600);
 });
+
+
+/* ===== Interface usada por manager.js: leitura de evoluções salvas e atalhos do formulário ===== */
+
+const SECTION_TITLES = ["ÚLTIMAS 24 HORAS", "EXAME FÍSICO", "EXAMES COMPLEMENTARES", "IMPRESSÃO", "CONDUTA", "PENDÊNCIAS"];
+
+// Exame físico "padrão normal". Ajuste livremente: cada chave é o nome do campo no formulário.
+const NORMAL_EXAM = {
+  exam_geral_estado: "BEG",
+  exam_geral_consciencia: "Lúcido e orientado",
+  exam_geral_coloracao: "Corado",
+  exam_geral_ictericia: "Anictérico",
+  exam_geral_cianose: "Acianótico",
+  exam_geral_hidratacao: "Hidratado",
+  exam_geral_perfusao: "PCP <3s",
+  exam_neurologico_glasgow: "15",
+  exam_neurologico_pupilas: "Pupilas Isocóricas e fotorreagentes",
+  exam_neurologico_focal: "Sem déficits focais",
+  exam_neurologico_outros: ["Sem rigidez de nuca"],
+  exam_cardiovascular_ritmo: "Ritmo cardíaco regular",
+  exam_cardiovascular_bulhas: "Bulhas normofonéticas",
+  exam_cardiovascular_sopros: "Sem sopros",
+  exam_respiratorio_suporte: "Respirando em AA",
+  exam_respiratorio_padrao: "Eupneico",
+  exam_respiratorio_esforco: "Sem esforço respiratório",
+  exam_respiratorio_ausculta: "MVUA, sem ruídos adventícios",
+  exam_abdome_inspecao: ["Plano"],
+  exam_abdome_rha: "RHA presentes",
+  exam_abdome_palpacao: ["Flácido", "Indolor à palpação", "Não palpo massas ou VMG"],
+  exam_geniturinario_dispositivos: "Sem dispositivo vesical",
+  exam_geniturinario_achados: ["Diurese espontânea"],
+  exam_extremidades_edema: "Sem edema",
+  exam_extremidades_vascular: ["Pulsos periféricos palpáveis", "Panturrilhas livres"],
+  exam_extremidades_outros: ["Extremidades aquecidas"],
+  exam_pele_pele: "Sem lesões cutâneas"
+};
+
+function splitNoteSections(text) {
+  const sections = { HEAD: [] };
+  let current = "HEAD";
+  String(text || "").split(/\r?\n/).forEach(line => {
+    const title = line.trim();
+    if (SECTION_TITLES.includes(title)) {
+      current = title;
+      sections[current] = [];
+      return;
+    }
+    sections[current].push(line);
+  });
+  return sections;
+}
+
+function parseHeadFields(lines) {
+  const fields = { diagnosticos: "", alergias: "", hpp: "", medicacoesUso: "", hda: "" };
+  const labelled = [
+    [/^# Alergias:\s?(.*)$/, "alergias"],
+    [/^# HPP:\s?(.*)$/, "hpp"],
+    [/^# Medicações de uso contínuo:\s?(.*)$/, "medicacoesUso"]
+  ];
+  let mode = null;
+  const dx = [];
+  const buffers = { alergias: [], hpp: [], medicacoesUso: [], hda: [] };
+
+  lines.forEach(line => {
+    if (mode === "hda") { buffers.hda.push(line); return; }
+    if (/^# Diagnóstico\(s\)\s*$/.test(line)) { mode = "dx"; return; }
+    if (/^HDA:\s*$/.test(line)) { mode = "hda"; return; }
+    for (const [pattern, key] of labelled) {
+      const match = line.match(pattern);
+      if (match) { mode = key; buffers[key].push(match[1]); return; }
+    }
+    if (mode === "dx") {
+      if (/^-\s*/.test(line)) dx.push(line.replace(/^-\s*/, "").trim());
+      return;
+    }
+    if (mode && buffers[mode]) buffers[mode].push(line);
+  });
+
+  fields.diagnosticos = dx.filter(Boolean).join("\n");
+  Object.keys(buffers).forEach(key => {
+    fields[key] = buffers[key].join("\n").trim();
+  });
+  return fields;
+}
+
+function parseExamLines(lines) {
+  const values = {};
+  const observations = {};
+
+  lines.forEach(line => {
+    const system = examSystems.find(item => line.startsWith(`${item.title}: `));
+    if (!system) return;
+
+    let body = line.slice(system.title.length + 2);
+    let observation = "";
+    const obsIndex = body.indexOf("Observações: ");
+    if (obsIndex >= 0) {
+      observation = body.slice(obsIndex + "Observações: ".length).trim();
+      body = body.slice(0, obsIndex).replace(/;\s*$/, "");
+    }
+
+    const unmatched = [];
+    body.split(/;\s*/).map(item => item.trim()).filter(Boolean).forEach(finding => {
+      const glasgow = finding.match(/^Glasgow\s+(\d+)/);
+      if (glasgow) { values[`exam_${system.id}_glasgow`] = glasgow[1]; return; }
+
+      const field = system.fields.find(item => item.options?.includes(finding));
+      if (!field) { unmatched.push(finding); return; }
+
+      const name = `exam_${system.id}_${field.id}`;
+      if (field.type === "radio") values[name] = finding;
+      else (values[name] ||= []).push(finding);
+    });
+
+    const extra = [...unmatched, observation].filter(Boolean).join("; ");
+    if (extra) observations[`exam_obs_${system.id}`] = extra;
+  });
+
+  return { values, observations };
+}
+
+function parseEvolutionText(text) {
+  const sections = splitNoteSections(text);
+  const exam = parseExamLines(sections["EXAME FÍSICO"] || []);
+  return {
+    fields: parseHeadFields(sections.HEAD),
+    exam,
+    hasExam: Object.keys(exam.values).length > 0 || Object.keys(exam.observations).length > 0,
+    impressao: (sections["IMPRESSÃO"] || []).join("\n").trim()
+  };
+}
+
+function setFormFields(fields) {
+  Object.entries(fields || {}).forEach(([name, fieldValue]) => {
+    const field = form.elements.namedItem(name);
+    if (field && "value" in field && fieldValue) field.value = fieldValue;
+  });
+}
+
+function applyExam(values = {}, observations = {}) {
+  form.querySelectorAll(".exam-system").forEach(systemElement => {
+    systemElement.querySelectorAll('input[type="checkbox"], input[type="radio"]').forEach(input => {
+      const chosen = values[input.name];
+      input.checked = Array.isArray(chosen) ? chosen.includes(input.value) : chosen === input.value;
+    });
+    systemElement.querySelectorAll('input[type="number"]').forEach(input => {
+      input.value = values[input.name] || "";
+    });
+    systemElement.querySelectorAll("textarea").forEach(input => {
+      input.value = observations[input.name] || "";
+    });
+    updateExamCount(systemElement);
+  });
+  generateNote();
+}
+
+window.EvoForm = {
+  generate: generateNote,
+  parse: parseEvolutionText,
+  setFields: setFormFields,
+  applyExam,
+  applyNormalExam: () => applyExam(NORMAL_EXAM, {}),
+  addPending,
+  resetPendings() { pendingItems.replaceChildren(); },
+  value
+};
 
 let installPrompt = null;
 const installButton = document.querySelector("#installButton");
