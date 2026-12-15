@@ -200,3 +200,5 @@
 .pending-resolve{display:flex;align-items:center;gap:6px;margin:0;font-size:.82rem;font-weight:600;color:var(--brand-dark);white-space:nowrap}
 .pending-resolve input{width:18px;height:18px;margin:0;accent-color:var(--brand)}
 @media(max-width:640px){.manager-stats{gap:7px}.manager-stat{padding:10px}.manager-stat strong{font-size:1.3rem}.manager-stat span{font-size:.74rem}}
+
+.modal-tools{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px}
