@@ -316,6 +316,27 @@ function bulletList(label, name) {
     : "";
 }
 
+// Sinais vitais aferidos no momento do exame (diferente das faixas das últimas 24 horas).
+function vitalSignsLine() {
+  const pas = value("vsPas");
+  const pad = value("vsPad");
+  const parts = [];
+  if (pas && pad) parts.push(`PA ${pas}x${pad} mmHg`);
+  else if (pas) parts.push(`PAS ${pas} mmHg`);
+  else if (pad) parts.push(`PAD ${pad} mmHg`);
+  [
+    ["FC", "vsFc", "bpm"],
+    ["FR", "vsFr", "irpm"],
+    ["SpO₂", "vsSpo2", "%"],
+    ["Tax", "vsTax", "°C"],
+    ["HGT", "vsHgt", "mg/dL"]
+  ].forEach(([label, name, unit]) => {
+    const found = value(name);
+    if (found) parts.push(`${label} ${found}${unit === "%" ? "%" : ` ${unit}`}`);
+  });
+  return parts.length ? `Sinais vitais: ${parts.join("; ")}` : "";
+}
+
 function generateNote() {
   const extras = typeof window.evolutionExtras === "function"
     ? window.evolutionExtras().filter(Boolean).join("\n")
@@ -347,7 +368,7 @@ function generateNote() {
     textLine("Queixas / evolução subjetiva", "subjetivo")
   ]);
 
-  const exam = section("EXAME FÍSICO", collectExamFindings());
+  const exam = section("EXAME FÍSICO", [vitalSignsLine(), ...collectExamFindings()].filter(Boolean));
 
   const complementary = section("EXAMES COMPLEMENTARES", [
     labsLine(),
@@ -415,7 +436,7 @@ form.addEventListener("submit", event => {
   generateNote();
 });
 
-document.querySelector("#clearButton").addEventListener("click", () => {
+function resetForm() {
   clearTimeout(previewTimer);
   form.reset();
   pendingItems.replaceChildren();
@@ -424,6 +445,11 @@ document.querySelector("#clearButton").addEventListener("click", () => {
   document.querySelector("#copyButton").disabled = true;
 
   document.querySelectorAll(".exam-system").forEach(updateExamCount);
+}
+
+document.querySelector("#clearButton").addEventListener("click", () => {
+  if (!window.confirm("Limpar todos os campos do formulário?")) return;
+  resetForm();
 });
 
 document.querySelector("#copyButton").addEventListener("click", async () => {
@@ -641,6 +667,7 @@ function applyExam(values = {}, observations = {}) {
 
 window.EvoForm = {
   generate: generateNote,
+  reset: resetForm,
   parse: parseEvolutionText,
   setFields: setFormFields,
   applyExam,
