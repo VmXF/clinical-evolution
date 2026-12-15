@@ -96,16 +96,23 @@
   }
 
   // Antibióticos em uso na data informada, com o dia de tratamento (início = D1).
-  function antibioticsOn(patient, date) {
+  function antibioticEntries(patient, date) {
     return (patient.antibiotics || [])
       .filter(item => parseISO(item.startDate) && item.startDate <= date && (item.status === "active" || (item.endDate && item.endDate >= date)))
       .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)))
       .map(item => {
-        const day = dayNumber(item.startDate, date);
         const ended = item.status !== "active" && item.endDate === date;
-        const suffix = ended ? (item.status === "suspended" ? " (suspenso)" : " (finalizado)") : "";
-        return `${item.name} D${day}${suffix}`;
+        return {
+          name: item.name,
+          day: dayNumber(item.startDate, date),
+          start: item.startDate,
+          note: ended ? (item.status === "suspended" ? " (suspenso)" : " (finalizado)") : ""
+        };
       });
+  }
+
+  function antibioticsOn(patient, date) {
+    return antibioticEntries(patient, date).map(item => `${item.name} D${item.day}${item.note}`);
   }
 
   function latestConducts(patient, beforeDate = null) {
@@ -667,6 +674,8 @@
     });
   }
 
+  const newEvolutionLabel = document.querySelector("#newEvolutionButton")?.textContent || "+ Nova evolução";
+
   function renderPatient(patient) {
     const todayDay = dayNumber(patient.admissionDate);
     $("#patientTitle").textContent = `Leito ${patient.bed}`;
@@ -674,6 +683,8 @@
     $("#patientMeta").textContent = `Internação em ${fmtDate(patient.admissionDate)} · ${todayDay && todayDay > 0 ? `D${todayDay}` : "Conferir data de internação"}`;
     $("#patientStatus").textContent = patient.status === "archived" ? `Alta em ${fmtDate(patient.dischargedAt)}` : "Internado";
     renderAntibiotics(patient);
+    const evolvedToday = evolvedOn(patient, localISO());
+    $("#newEvolutionButton").textContent = evolvedToday ? "Editar evolução de hoje" : newEvolutionLabel;
     $("#dischargeButton").hidden = patient.status === "archived";
     $("#reactivateButton").hidden = patient.status !== "archived";
 
@@ -903,6 +914,10 @@
       <label>Data da evolução<input name="date" type="date" value="${escapeHTML(evolution.date)}" required></label>
       <label>Texto da evolução<textarea name="text" class="evolution-editor" rows="16" required>${escapeHTML(evolution.text)}</textarea></label>
       <p class="form-hint">A alteração da seção CONDUTA também atualiza os registros diários que foram gerados por esta evolução. Condutas adicionadas diretamente no painel permanecem independentes.</p>
+      <div class="modal-tools">
+        <button type="button" class="small secondary" id="copyEvolutionButton">Copiar texto</button>
+        <button type="button" class="small secondary" id="exportEvolutionButton">Exportar .docx</button>
+      </div>
       <button type="button" class="text-danger" id="deleteEvolutionButton">Excluir esta evolução</button>`, async data => {
       const date = data.get("date");
       const text = String(data.get("text") || "").trim();
@@ -918,6 +933,24 @@
       renderPatient(patient);
       showToast("Evolução atualizada.");
     }, "Salvar alterações");
+    const editor = document.querySelector(".evolution-editor");
+    document.querySelector("#copyEvolutionButton")?.addEventListener("click", async () => {
+      showToast(await copyText(editor.value.trim()) ? "Texto copiado." : "Não foi possível copiar.");
+    });
+    document.querySelector("#exportEvolutionButton")?.addEventListener("click", async () => {
+      const date = editor.form.elements.date.value;
+      const text = editor.value.trim();
+      if (!parseISO(date) || !text) {
+        showToast("Informe a data e o texto antes de exportar.");
+        return;
+      }
+      try {
+        const blob = DocxExport.createBlob(docxModel(patient, date, text));
+        await DocxExport.deliver(blob, docxFileName(patient, date));
+      } catch (error) {
+        showToast("Não foi possível gerar o .docx.");
+      }
+    });
     const deleteButton = document.querySelector("#deleteEvolutionButton");
     deleteButton?.addEventListener("click", async () => {
       if (!confirm("Excluir definitivamente esta evolução?")) return;
@@ -1045,29 +1078,6 @@
     return lines;
   };
 
-  function addSaveButton() {
-    // There are two .result-header elements: one in the patient history and
-    // another in the generator. Target the generator explicitly so the action
-    // is visible next to the generated text's Copy button.
-    const header = $("#generatorScreen .result-section .result-header");
-    const originalCopy = $("#copyButton");
-    if (!header || !originalCopy || $("#saveToPatientButton")) return;
-
-    // Keep both result actions grouped without changing the original form HTML.
-    const actions = document.createElement("div");
-    actions.className = "result-actions";
-    originalCopy.parentNode.insertBefore(actions, originalCopy);
-    actions.append(originalCopy);
-
-    const button = document.createElement("button");
-    button.id = "saveToPatientButton";
-    button.className = "secondary";
-    button.type = "button";
-    button.textContent = "Salvar";
-    button.addEventListener("click", () => saveOutput(false));
-    actions.append(button);
-  }
-
   function formPendingRows() {
     return [...document.querySelectorAll("#pendingItems .pending-row")]
       .map(row => ({
@@ -1078,22 +1088,63 @@
       .filter(row => row.text);
   }
 
-  function formConductTexts() {
-    const field = $("#noteForm [name=conduta]");
-    return String(field?.value || "").split(/\r?\n/)
-      .map(item => item.trim().replace(/^[-•]\s*/, ""))
-      .filter(Boolean);
+  function parseAtbText(value) {
+    const match = String(value).match(/^(.*?) D(\d+)( \((?:suspenso|finalizado)\))?$/);
+    return match ? { name: match[1], day: Number(match[2]), start: "", note: match[3] || "" } : { name: String(value), day: "", start: "", note: "" };
+  }
+
+  // Dados do modelo do hospital: o texto é a fonte principal; antibióticos e DIH vêm do cadastro quando possível.
+  function docxModel(patient, date, text) {
+    const parsed = EvoForm.parse(text);
+    const day = dayNumber(patient.admissionDate, date);
+    const atbs = antibioticEntries(patient, date);
+    const lines = value => String(value || "").split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+    return {
+      date,
+      bed: patient.bed,
+      name: patient.label || "",
+      dih: day && day > 0 ? day : parsed.dih,
+      admissionDate: patient.admissionDate,
+      diagnosticos: lines(parsed.fields.diagnosticos),
+      atbs: atbs.length ? atbs : parsed.atb.map(parseAtbText),
+      hda: parsed.fields.hda,
+      hpp: parsed.fields.hpp,
+      alergias: parsed.fields.alergias,
+      invasoes: parsed.fields.invasoes,
+      medicacoesUso: parsed.fields.medicacoesUso,
+      exames: parsed.complementary,
+      last24: parsed.last24,
+      subjetivo: parsed.subjetivo,
+      exame: parsed.examLines,
+      pareceres: parsed.fields.pareceres,
+      impressao: parsed.impressao,
+      pendencias: parsed.pendencias,
+      condutas: parsed.condutas
+    };
+  }
+
+  function docxFileName(patient, date) {
+    return `${patient.bed} - ${patient.label || "Paciente"} - ${date}.docx`;
   }
 
   async function commitEvolution(patient, date, text) {
-    if (evolvedOn(patient, date) && !confirm(`Já existe uma evolução de ${fmtDate(date)} para o leito ${patient.bed}. Salvar uma nova mesmo assim?`)) return null;
+    // Uma evolução por paciente e por data: salvar de novo atualiza a existente (e suas condutas), sem duplicar.
+    const existing = patient.evolutions
+      .filter(item => item.date === date)
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0] || null;
+    if (existing && !confirm(`Já existe uma evolução de ${fmtDate(date)} para o leito ${patient.bed}. Substituir o texto dela por este?`)) return null;
+
     const now = new Date().toISOString();
-    const evolution = { id: uid(), date, text, createdAt: now, updatedAt: now };
-    patient.evolutions.push(evolution);
-    const conducts = formConductTexts();
-    conducts.forEach(conductText => {
-      patient.condutas.push({ id: uid(), date, text: conductText, createdAt: now, updatedAt: now, source: "evolution", evolutionId: evolution.id });
-    });
+    let evolution = existing;
+    if (evolution) {
+      evolution.text = text;
+      evolution.updatedAt = now;
+    } else {
+      evolution = { id: uid(), date, text, createdAt: now, updatedAt: now };
+      patient.evolutions.push(evolution);
+    }
+    syncEvolutionConducts(patient, evolution, text, date);
+
     formPendingRows().forEach(row => {
       if (row.id) {
         const item = patient.pendings.find(entry => entry.id === row.id);
@@ -1111,21 +1162,39 @@
     });
     patient.updatedAt = now;
     await persist();
-    return { conductCount: conducts.length };
+    return { replaced: Boolean(existing), conductCount: extractConductLines(text).length };
   }
 
-  async function finishSave(patient, date, text, copied) {
+  async function finishSave(patient, date, text, { copied = false, docx = false } = {}) {
+    let blob = null;
+    if (docx) {
+      try {
+        blob = DocxExport.createBlob(docxModel(patient, date, text));
+      } catch (error) {
+        showToast("Não foi possível gerar o .docx; a evolução não foi salva.");
+        return;
+      }
+    }
     const result = await commitEvolution(patient, date, text);
     if (!result) return;
+
     closeModal();
     currentPatientId = patient.id;
     renderHome();
     openPatient(patient.id);
-    const base = copied ? "Evolução copiada e salva" : "Evolução salva";
-    showToast(result.conductCount ? `${base}, com ${result.conductCount} conduta(s) no histórico.` : `${base}.`);
+
+    let delivery = null;
+    if (blob) delivery = await DocxExport.deliver(blob, docxFileName(patient, date));
+
+    const parts = [result.replaced ? "Evolução do dia atualizada" : "Evolução salva"];
+    if (copied) parts.push("texto copiado");
+    if (delivery === "shared") parts.push(".docx compartilhado");
+    else if (delivery === "downloaded") parts.push(".docx baixado");
+    if (result.conductCount) parts.push(`${result.conductCount} conduta(s) no histórico`);
+    showToast(`${parts.join(" · ")}.`);
   }
 
-  async function saveOutput(copied = false) {
+  async function saveOutput(options = {}) {
     EvoForm.generate();
     const text = $("#output").value.trim();
     if (!text) {
@@ -1135,7 +1204,7 @@
     const current = getPatient(currentPatientId);
     if (current && current.status !== "archived") {
       try {
-        await finishSave(current, generatorDate(), text, copied);
+        await finishSave(current, generatorDate(), text, options);
       } catch (error) {
         showToast(error.message || "Não foi possível salvar a evolução.");
       }
@@ -1150,12 +1219,12 @@
     showModal("Salvar evolução em", `
       <label>Paciente de destino<select name="patientId" required>${selectOptions}</select></label>
       <label>Data da evolução<input name="date" type="date" value="${generatorDate()}" required></label>
-      <p class="form-hint">As condutas serão incluídas no histórico diário na data da evolução. As pendências serão adicionadas à lista longitudinal, sem duplicar pendências abertas com o mesmo texto.</p>`, async data => {
+      <p class="form-hint">Se já existir evolução do paciente nessa data, ela será atualizada. As condutas entram no histórico diário e as pendências na lista longitudinal, sem duplicar pendências abertas iguais.</p>`, async data => {
       const patient = getPatient(String(data.get("patientId")));
       if (!patient || patient.status === "archived") throw new Error("Selecione um paciente ativo.");
       const date = String(data.get("date") || "");
       if (!parseISO(date)) throw new Error("Informe uma data válida para a evolução.");
-      await finishSave(patient, date, text, copied);
+      await finishSave(patient, date, text, options);
     });
   }
 
@@ -1168,7 +1237,7 @@
     }
     const copied = await copyText(text);
     if (!copied) showToast("Não foi possível copiar automaticamente; use o botão Copiar.");
-    await saveOutput(copied);
+    await saveOutput({ copied });
   }
 
   function confirmReplaceExam() {
@@ -1479,8 +1548,19 @@
     });
     $("#newEvolutionButton").addEventListener("click", () => {
       const patient = getPatient(currentPatientId);
-      if (patient?.status === "active") openGenerator(patient.id);
-      else showToast("Este paciente está arquivado. Reative-o para registrar uma nova evolução.");
+      if (patient?.status !== "active") {
+        showToast("Este paciente está arquivado. Reative-o para registrar uma nova evolução.");
+        return;
+      }
+      const today = patient.evolutions
+        .filter(item => item.date === localISO())
+        .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
+      if (today) {
+        showToast("Já existe evolução de hoje — edite o texto dela aqui.");
+        editEvolution(patient, today);
+        return;
+      }
+      openGenerator(patient.id);
     });
     $("#editPatientButton").addEventListener("click", () => {
       const patient = getPatient(currentPatientId);
@@ -1513,6 +1593,7 @@
     });
     $("#handoffButton").addEventListener("click", showHandoff);
     $("#saveCopyButton").addEventListener("click", saveAndCopy);
+    $("#saveDocxButton").addEventListener("click", () => saveOutput({ docx: true }));
     $("#clearButton").addEventListener("click", () => {
       $("#evolutionDate").value = localISO();
     });
@@ -1557,7 +1638,6 @@
 
       // A interface essencial não depende de permissões ou APIs opcionais.
       bindEvents();
-      addSaveButton();
       updateExternalBackupUI();
       renderHome();
       showScreen("home");
