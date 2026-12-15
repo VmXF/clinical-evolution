@@ -125,15 +125,6 @@
     return { date, texts };
   }
 
-  function nextPatientToEvolve() {
-    const today = localISO();
-    for (const bed of state.beds) {
-      const patient = activePatients().find(item => item.bed === bed);
-      if (patient && !evolvedOn(patient, today)) return patient;
-    }
-    return null;
-  }
-
   async function copyText(text) {
     try {
       await navigator.clipboard.writeText(text);
@@ -564,12 +555,10 @@
     $("#openPendingCount").textContent = String(allOpen);
     $("#evolvedTodayCount").textContent = `${evolvedCount}/${active.length}`;
 
-    const next = nextPatientToEvolve();
-    const nextButton = $("#nextPatientButton");
-    nextButton.disabled = !next;
-    nextButton.textContent = next
-      ? `Próximo a evoluir: leito ${next.bed}`
-      : active.length ? "Todos evoluídos hoje ✓" : "Próximo a evoluir";
+    const percent = active.length ? Math.round((evolvedCount / active.length) * 100) : 0;
+    $("#evolvedBar").style.width = `${percent}%`;
+    const todayText = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+    $("#todayLine").textContent = todayText.charAt(0).toLocaleUpperCase("pt-BR") + todayText.slice(1);
 
     renderArchivedPatients();
     $("#addBedButton").disabled = false;
@@ -1007,7 +996,7 @@
   let previousConductTexts = [];
 
   function clearGenerator() {
-    $("#clearButton").click();
+    EvoForm.reset();
   }
 
   function generatorDate() {
@@ -1283,6 +1272,39 @@
   }
 
   // Reordenação dos leitos: arrastar pelo ícone ⠿ (toque ou mouse) ou usar as setas com o ícone focado.
+  // Seções do gerador recolhíveis: tocar no título abre/fecha (todas começam abertas).
+  function setupCollapsibleSections() {
+    document.querySelectorAll("#noteForm > section").forEach(section => {
+      const title = section.querySelector("h2");
+      if (!title || section.classList.contains("evolution-date-bar")) return;
+      const head = [...section.children].find(child => child === title || child.contains(title));
+      section.classList.add("collapsible");
+      title.setAttribute("role", "button");
+      title.tabIndex = 0;
+      title.setAttribute("aria-expanded", "true");
+      const toggle = () => {
+        const collapsed = section.classList.toggle("collapsed");
+        title.setAttribute("aria-expanded", String(!collapsed));
+        [...section.children].forEach(child => {
+          if (child === head) return;
+          if (collapsed) {
+            child.dataset.wasHidden = child.hidden ? "1" : "0";
+            child.hidden = true;
+          } else {
+            child.hidden = child.dataset.wasHidden === "1";
+          }
+        });
+      };
+      title.addEventListener("click", toggle);
+      title.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          toggle();
+        }
+      });
+    });
+  }
+
   function bindBedReorder() {
     const grid = $("#bedGrid");
     let drag = null;
@@ -1426,14 +1448,12 @@
       return day && day > 0 ? `D${day}` : `início em ${fmtDate(item.startDate)}`;
     };
 
-    const activeSummary = active.map(item =>
-      `${item.name} — Em uso · iniciado em ${fmtDate(item.startDate)} · ${treatmentDay(item)}`
-    );
+    const activeSummary = active.map(item => `${item.name} ${treatmentDay(item)}`);
 
     summary.textContent = activeSummary.length
-      ? activeSummary.join(" | ")
-      : "Nenhum antibiótico em uso";
-    summary.title = summary.textContent;
+      ? activeSummary.join(" · ")
+      : "Nenhum em uso";
+    summary.title = active.map(item => `${item.name} — iniciado em ${fmtDate(item.startDate)}`).join("\n");
 
     const card = item => `
       <div class="antibiotic-item">
@@ -1531,7 +1551,6 @@
 
   function bindEvents() {
     $("#addBedButton").addEventListener("click", addBed);
-    $("#openGeneratorButton").addEventListener("click", () => openGenerator(null));
     $("#generatorBackButton").addEventListener("click", () => {
       const patient = getPatient(currentPatientId);
       if (patient) openPatient(patient.id);
@@ -1586,16 +1605,13 @@
 
     bindAntibioticControls();
     bindBedReorder();
+    setupCollapsibleSections();
 
-    $("#nextPatientButton").addEventListener("click", () => {
-      const next = nextPatientToEvolve();
-      if (next) openGenerator(next.id);
-    });
     $("#handoffButton").addEventListener("click", showHandoff);
     $("#saveCopyButton").addEventListener("click", saveAndCopy);
     $("#saveDocxButton").addEventListener("click", () => saveOutput({ docx: true }));
     $("#clearButton").addEventListener("click", () => {
-      $("#evolutionDate").value = localISO();
+      if (!$("#evolutionDate").value) $("#evolutionDate").value = localISO();
     });
     $("#examNormalButton").addEventListener("click", () => {
       if (!confirmReplaceExam()) return;
