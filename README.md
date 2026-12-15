@@ -11,7 +11,7 @@ PWA local para gerar texto de evolução de enfermaria. Não é um sistema de pr
 
 ## Uso
 
-Preencha e selecione apenas o que deve constar na evolução. O texto é atualizado enquanto você digita; use **Salvar e copiar** (ou **Copiar** / **Salvar** na área do texto). Campos, seções e pendências não preenchidos ou não marcados são omitidos. O aplicativo não salva automaticamente dados identificáveis.
+Preencha e selecione apenas o que deve constar na evolução. O texto é atualizado enquanto você digita. Use **Salvar e copiar** ou **Salvar e exportar .docx**; **Copiar**, na área do texto, só copia, sem salvar. Campos, seções e pendências não preenchidos ou não marcados são omitidos. O aplicativo não salva automaticamente dados identificáveis.
 
 ## Validação recomendada antes de uso institucional
 
@@ -30,7 +30,7 @@ Abra a aplicação instalada, desligue a conexão do dispositivo, reabra-a e ger
 - A data de internação permanece no cadastro do paciente e é usada para calcular o DIH; não é repetida no formulário de evolução.
 - Os registros ficam no IndexedDB do navegador neste dispositivo. Exporte backups JSON regularmente. A restauração substitui os dados locais atuais.
 
-O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui ícones PNG 192×192 e 512×512, manifesto com escopo e Service Worker versão 18. O Service Worker atualiza os arquivos pela rede quando disponível e usa o cache apenas como fallback offline. A inicialização da interface não aguarda a verificação de backup externo ou a proteção persistente do armazenamento. O armazenamento local não é sincronizado nem criptografado automaticamente.
+O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui ícones PNG 192×192 e 512×512, manifesto com escopo e Service Worker versão 19. O Service Worker atualiza os arquivos pela rede quando disponível e usa o cache apenas como fallback offline. A inicialização da interface não aguarda a verificação de backup externo ou a proteção persistente do armazenamento. O armazenamento local não é sincronizado nem criptografado automaticamente.
 
 
 ## Fluxo de visita (novidades)
@@ -40,7 +40,9 @@ O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui 
 - **Pendências no gerador:** as pendências abertas do paciente aparecem como linhas com a opção **Resolvida**. Resolvidas saem do texto e são concluídas ao salvar; as demais permanecem. Pendências novas continuam sendo criadas ao salvar.
 - **Condutas anteriores:** bloco recolhível com as condutas do último dia registrado e botão para usá-las como base (nada é copiado automaticamente).
 - **Exame físico:** botões **Repetir exame da última evolução** e **Exame normal**. O exame "normal" está definido em `NORMAL_EXAM` no `app.js` e pode ser ajustado ao seu padrão.
-- **Salvar e copiar:** um toque copia o texto e salva a evolução no paciente (data e paciente já definidos). Se já houver evolução na mesma data, o app pergunta antes de criar outra.
+- **Salvar e copiar:** um toque copia o texto e salva a evolução no paciente (data e paciente já definidos). **Há uma evolução por paciente e por data:** salvar de novo atualiza a evolução existente e sincroniza suas condutas, sem duplicar. Se já existe evolução de hoje, o botão do paciente vira **Editar evolução de hoje**.
+- **Exportar .docx no modelo do hospital:** **Salvar e exportar .docx** (no gerador) ou **Exportar .docx** (ao abrir uma evolução salva) gera, no próprio aparelho, um documento com o logo, o cabeçalho de identificação e uma célula por bloco (internação/diagnósticos/ATB/HDA/HPP/alergias/invasões, uso domiciliar, exames, últimas 24h, subjetivo, exame físico, pareceres, impressão, pendências e CD). O arquivo vai para o compartilhamento do Android (Drive, Docs, e-mail…) ou é baixado. Nome, prontuário e DN ficam em branco no cabeçalho para preenchimento manual (o app não guarda esses dados). O título e o nome do hospital ficam em `DOCX_CONFIG`, no início de `docx-export.js`.
+- **Campos novos:** *Invasões / dispositivos* e *Pareceres*, usados no modelo do documento. Invasões e pareceres também são pré-preenchidos a partir da evolução anterior.
 - **Modo visita:** cada leito mostra "Evoluído hoje"/"Falta evoluir", pendências abertas e antibióticos com o dia de uso. O painel mostra o progresso (ex.: 6/12) e o botão **Próximo a evoluir** abre o gerador do próximo leito, na ordem da tela.
 - **Passagem de plantão:** botão que monta um texto único (leito, Dx, impressão, ATB, condutas, pendências) para editar e copiar.
 - **Reordenar leitos:** segure o ícone ⠿ do leito e arraste (toque ou mouse). Com o ícone focado, as setas do teclado também movem. A ordem é salva e entra no backup.
