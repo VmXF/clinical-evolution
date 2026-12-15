@@ -326,6 +326,7 @@ function generateNote() {
     textLine("# Alergias", "alergias"),
     textLine("# HPP", "hpp"),
     textLine("# Medicações de uso contínuo", "medicacoesUso"),
+    textLine("# Invasões", "invasoes"),
     value("hda") ? `HDA:\n${value("hda")}` : ""
   ].filter(Boolean).join("\n");
 
@@ -353,6 +354,8 @@ function generateNote() {
     textLine("Imagem", "imagem")
   ]);
 
+  const parecereSection = section("PARECERES", [value("pareceres")]);
+
   const impression = section("IMPRESSÃO", [value("impressao")]);
 
   const conducts = value("conduta").split(/\r?\n/)
@@ -376,6 +379,7 @@ function generateNote() {
     last24,
     exam,
     complementary,
+    parecereSection,
     impression,
     conductSection,
     pendingSection
@@ -408,15 +412,7 @@ form.addEventListener("change", schedulePreview);
 
 form.addEventListener("submit", event => {
   event.preventDefault();
-
-  const generated = generateNote();
-
-  if (!generated) {
-    window.alert("Preencha pelo menos um campo antes de gerar a evolução.");
-    return;
-  }
-
-  output.scrollIntoView({ behavior: "smooth", block: "start" });
+  generateNote();
 });
 
 document.querySelector("#clearButton").addEventListener("click", () => {
@@ -449,7 +445,10 @@ document.querySelector("#copyButton").addEventListener("click", async () => {
 
 /* ===== Interface usada por manager.js: leitura de evoluções salvas e atalhos do formulário ===== */
 
-const SECTION_TITLES = ["ÚLTIMAS 24 HORAS", "EXAME FÍSICO", "EXAMES COMPLEMENTARES", "IMPRESSÃO", "CONDUTA", "PENDÊNCIAS"];
+const SECTION_TITLES = ["ÚLTIMAS 24 HORAS", "EXAME FÍSICO", "EXAMES COMPLEMENTARES", "PARECERES", "IMPRESSÃO", "CONDUTA", "PENDÊNCIAS"];
+
+const LAST24_LABELS = ["PAS", "PAD", "FC", "SpO₂", "Temp", "Débito urinário", "Drenos", "Outros débitos", "Intercorrências", "Queixas / evolução subjetiva"];
+const COMPLEMENTARY_LABELS = ["Laboratoriais", "Imagem"];
 
 // Exame físico "padrão normal". Ajuste livremente: cada chave é o nome do campo no formulário.
 const NORMAL_EXAM = {
@@ -498,15 +497,16 @@ function splitNoteSections(text) {
 }
 
 function parseHeadFields(lines) {
-  const fields = { diagnosticos: "", alergias: "", hpp: "", medicacoesUso: "", hda: "" };
+  const fields = { diagnosticos: "", alergias: "", hpp: "", medicacoesUso: "", invasoes: "", hda: "" };
   const labelled = [
     [/^# Alergias:\s?(.*)$/, "alergias"],
     [/^# HPP:\s?(.*)$/, "hpp"],
-    [/^# Medicações de uso contínuo:\s?(.*)$/, "medicacoesUso"]
+    [/^# Medicações de uso contínuo:\s?(.*)$/, "medicacoesUso"],
+    [/^# Invasões:\s?(.*)$/, "invasoes"]
   ];
   let mode = null;
   const dx = [];
-  const buffers = { alergias: [], hpp: [], medicacoesUso: [], hda: [] };
+  const buffers = { alergias: [], hpp: [], medicacoesUso: [], invasoes: [], hda: [] };
 
   lines.forEach(line => {
     if (mode === "hda") { buffers.hda.push(line); return; }
@@ -566,14 +566,52 @@ function parseExamLines(lines) {
   return { values, observations };
 }
 
+function parseLabelledItems(lines, labels) {
+  const items = [];
+  lines.forEach(line => {
+    const label = labels.find(item => line.startsWith(`${item}: `) || line.trim() === `${item}:`);
+    if (label) items.push({ label, text: line.slice(label.length + 1).trim() });
+    else if (items.length && line.trim()) items[items.length - 1].text += `\n${line.trim()}`;
+  });
+  return items;
+}
+
 function parseEvolutionText(text) {
   const sections = splitNoteSections(text);
   const exam = parseExamLines(sections["EXAME FÍSICO"] || []);
+
+  const topLines = [];
+  for (const line of sections.HEAD) {
+    if (line.startsWith("# ") || line.startsWith("HDA:")) break;
+    topLines.push(line);
+  }
+  const dihMatch = topLines.join("\n").match(/^DIH: D(\d+)/m);
+  const atbLine = topLines.find(line => line.startsWith("ATB: "));
+
+  const last24 = parseLabelledItems(sections["ÚLTIMAS 24 HORAS"] || [], LAST24_LABELS);
+  const complementary = parseLabelledItems(sections["EXAMES COMPLEMENTARES"] || [], COMPLEMENTARY_LABELS);
+  const bulletTexts = lines => lines
+    .map(line => line.trim())
+    .filter(line => /^[-•]\s+/.test(line))
+    .map(line => line.replace(/^[-•]\s+/, "").replace(/^\[[ xX]\]\s*/, "").trim())
+    .filter(Boolean);
+
+  const fields = parseHeadFields(sections.HEAD);
+  fields.pareceres = (sections["PARECERES"] || []).join("\n").trim();
+
   return {
-    fields: parseHeadFields(sections.HEAD),
+    fields,
     exam,
     hasExam: Object.keys(exam.values).length > 0 || Object.keys(exam.observations).length > 0,
-    impressao: (sections["IMPRESSÃO"] || []).join("\n").trim()
+    impressao: (sections["IMPRESSÃO"] || []).join("\n").trim(),
+    dih: dihMatch ? Number(dihMatch[1]) : null,
+    atb: atbLine ? atbLine.slice(5).split(" / ").map(item => item.trim()).filter(Boolean) : [],
+    last24: last24.filter(item => !item.label.startsWith("Queixas")).map(item => `${item.label}: ${item.text}`),
+    subjetivo: last24.find(item => item.label.startsWith("Queixas"))?.text || "",
+    examLines: (sections["EXAME FÍSICO"] || []).map(line => line.trim()).filter(Boolean),
+    complementary: complementary.map(item => `${item.label}: ${item.text}`),
+    condutas: bulletTexts(sections["CONDUTA"] || []),
+    pendencias: bulletTexts(sections["PENDÊNCIAS"] || [])
   };
 }
 
