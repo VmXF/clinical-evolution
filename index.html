@@ -200,7 +200,11 @@
             </div>
 
             <label># Medicações de uso contínuo
-              <textarea name="medicacoesUso" rows="2"></textarea>
+              <textarea name="medicacoesUso" rows="2" placeholder="Uma por linha, se quiser lista no documento"></textarea>
+            </label>
+
+            <label># Invasões / dispositivos
+              <textarea name="invasoes" rows="2" placeholder="Ex.: CVC VJID (D0 04/11/26)"></textarea>
             </label>
 
             <label>HDA
@@ -287,6 +291,10 @@
             <label class="spaced">Exames de imagem
               <textarea name="imagem" rows="5" placeholder="Data e principais achados"></textarea>
             </label>
+
+            <label class="spaced">Pareceres
+              <textarea name="pareceres" rows="3" placeholder="Especialidade: resumo do parecer"></textarea>
+            </label>
           </section>
 
           <section>
@@ -317,7 +325,7 @@
 
           <div class="actions">
             <button id="saveCopyButton" class="primary" type="button">Salvar e copiar</button>
-            <button class="secondary" type="submit">Ver texto gerado</button>
+            <button id="saveDocxButton" class="secondary" type="button">Salvar e exportar .docx</button>
             <button id="clearButton" class="secondary" type="button">Limpar formulário</button>
           </div>
         </form>
@@ -334,6 +342,7 @@
     </main>
 
     <script src="app.js"></script>
+    <script src="docx-export.js"></script>
     <script src="manager.js"></script>
   </body>
 </html>
