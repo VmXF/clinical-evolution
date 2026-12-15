@@ -3,21 +3,20 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0b5f5d">
+    <meta name="theme-color" content="#0f766e">
     <meta name="description" content="Gerador local de evolução clínica para enfermaria.">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
     <link rel="apple-touch-icon" href="icon-192.png">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="manager.css">
-    <title>Evolução Clínica Offline</title>
+    <title>Minha Enfermaria</title>
   </head>
 
   <body>
     <header>
       <div>
-        <p class="eyebrow">USO LOCAL · SEM SALVAMENTO AUTOMÁTICO</p>
-        <h1>Evolução Clínica</h1>
+        <h1>Minha Enfermaria</h1>
         <p class="subtitle">Enfermaria de Clínica Médica</p>
       </div>
       <button id="installButton" class="secondary hidden" type="button" aria-label="Instalar aplicativo">Instalar app</button>
@@ -25,13 +24,12 @@
 
     <main>
       <div id="managerHome">
-        <h2>Minha enfermaria</h2>
-        <p class="manager-intro">Selecione um leito para abrir o histórico de evoluções ou entre diretamente no gerador.</p>
+        <p id="todayLine" class="today-line"></p>
 
         <div class="manager-stats">
           <div class="manager-stat">
             <strong id="activeCount">0</strong>
-            <span>Pacientes internados</span>
+            <span>Internados</span>
           </div>
           <div class="manager-stat">
             <strong id="openPendingCount">0</strong>
@@ -40,15 +38,11 @@
           <div class="manager-stat">
             <strong id="evolvedTodayCount">0/0</strong>
             <span>Evoluídos hoje</span>
+            <i class="stat-bar" aria-hidden="true"><b id="evolvedBar"></b></i>
           </div>
         </div>
 
-        <div class="visit-actions">
-          <button id="nextPatientButton" class="primary" type="button" disabled>Próximo a evoluir</button>
-          <button id="handoffButton" class="secondary" type="button">Resumo de passagem de plantão</button>
-        </div>
-
-        <div class="pending-header">
+        <div class="pending-header section-title">
           <h2>Leitos</h2>
           <button id="addBedButton" class="small secondary" type="button">+ Adicionar leito</button>
         </div>
@@ -56,31 +50,39 @@
         <p class="hint reorder-hint">Segure o ícone ⠿ de um leito e arraste para reordenar.</p>
         <div id="bedGrid" class="bed-grid"></div>
 
-        <div class="home-actions">
-          <button id="openGeneratorButton" class="primary" type="button">Abrir gerador de evolução</button>
-          <button id="backupButton" class="secondary" type="button">Exportar backup manual</button>
-          <button id="restoreButton" class="secondary" type="button">Restaurar backup</button>
-          <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+        <div class="home-tools">
+          <button id="handoffButton" class="secondary" type="button">Resumo de passagem de plantão</button>
         </div>
 
-        <section class="backup-panel" aria-label="Proteção e backup dos dados">
-          <h3>Backup externo automático</h3>
-          <p class="hint">Escolha um arquivo JSON em uma pasta do celular. O aplicativo atualizará esse arquivo após cada alteração enquanto a permissão estiver ativa. Ao reabrir o PWA, o Chrome pode exigir nova autorização pelo botão abaixo.</p>
-
-          <div class="backup-actions">
-            <button id="configureExternalBackupButton" class="primary" type="button">Configurar backup automático</button>
-            <button id="changeExternalBackupButton" class="secondary" type="button" hidden>Alterar arquivo</button>
-          </div>
-
-          <p id="externalBackupNotice" class="backup-status" data-status="off">Nenhum arquivo externo configurado.</p>
-
-          <div class="backup-local-protection">
-            <p id="storageNotice" class="backup-status" data-status="pending">Verificando proteção do armazenamento local…</p>
-            <button id="protectStorageButton" class="small secondary" type="button" hidden>Tentar proteger armazenamento local</button>
-          </div>
-        </section>
-
         <div id="archivedPatients" class="archived-section" hidden></div>
+
+        <details class="drawer" id="backupDrawer">
+          <summary><span>Backup e configurações</span><small>Exportar, restaurar, automático</small></summary>
+          <div class="drawer-content">
+            <div class="home-actions">
+              <button id="backupButton" class="secondary" type="button">Exportar backup manual</button>
+              <button id="restoreButton" class="secondary" type="button">Restaurar backup</button>
+              <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+            </div>
+
+            <section class="backup-panel" aria-label="Proteção e backup dos dados">
+              <h3>Backup externo automático</h3>
+              <p class="hint">Escolha um arquivo JSON em uma pasta do celular. O aplicativo atualizará esse arquivo após cada alteração enquanto a permissão estiver ativa. Ao reabrir o PWA, o Chrome pode exigir nova autorização pelo botão abaixo.</p>
+
+              <div class="backup-actions">
+                <button id="configureExternalBackupButton" class="primary" type="button">Configurar backup automático</button>
+                <button id="changeExternalBackupButton" class="secondary" type="button" hidden>Alterar arquivo</button>
+              </div>
+
+              <p id="externalBackupNotice" class="backup-status" data-status="off">Nenhum arquivo externo configurado.</p>
+
+              <div class="backup-local-protection">
+                <p id="storageNotice" class="backup-status" data-status="pending">Verificando proteção do armazenamento local…</p>
+                <button id="protectStorageButton" class="small secondary" type="button" hidden>Tentar proteger armazenamento local</button>
+              </div>
+            </section>
+          </div>
+        </details>
       </div>
 
       <div id="patientScreen" hidden>
@@ -170,9 +172,7 @@
           <span id="generatorContext" class="generator-context">Gerador de evolução</span>
         </div>
 
-        <aside class="privacy-note">
-          <strong>Privacidade:</strong> os dados permanecem neste dispositivo e não são enviados pela aplicação. Feche ou limpe o formulário após copiar o texto.
-        </aside>
+        <aside class="privacy-note"><strong>Privacidade:</strong> os dados ficam só neste aparelho; nada é enviado pela aplicação.</aside>
 
         <form id="noteForm" novalidate autocomplete="off">
           <section class="evolution-date-bar">
@@ -268,6 +268,17 @@
             <h2>3. Exame físico</h2>
             <p class="hint">Marque somente os achados que devem constar no texto.</p>
 
+            <p class="exam-vitals-title">Sinais vitais no momento do exame</p>
+            <div class="exam-vitals">
+              <label>PAS<input name="vsPas" inputmode="decimal" aria-label="PAS em mmHg" placeholder="mmHg"></label>
+              <label>PAD<input name="vsPad" inputmode="decimal" aria-label="PAD em mmHg" placeholder="mmHg"></label>
+              <label>FC<input name="vsFc" inputmode="decimal" aria-label="Frequência cardíaca em bpm" placeholder="bpm"></label>
+              <label>FR<input name="vsFr" inputmode="decimal" aria-label="Frequência respiratória em irpm" placeholder="irpm"></label>
+              <label>SpO₂<input name="vsSpo2" inputmode="decimal" aria-label="Saturação em %" placeholder="%"></label>
+              <label>Tax<input name="vsTax" inputmode="decimal" aria-label="Temperatura axilar em °C" placeholder="°C"></label>
+              <label>HGT<input name="vsHgt" inputmode="decimal" aria-label="Glicemia capilar em mg/dL" placeholder="mg/dL"></label>
+            </div>
+
             <div class="exam-tools">
               <button id="examRepeatButton" class="small secondary" type="button" disabled>Repetir exame da última evolução</button>
               <button id="examNormalButton" class="small secondary" type="button">Exame normal</button>
@@ -326,7 +337,7 @@
           <div class="actions">
             <button id="saveCopyButton" class="primary" type="button">Salvar e copiar</button>
             <button id="saveDocxButton" class="secondary" type="button">Salvar e exportar .docx</button>
-            <button id="clearButton" class="secondary" type="button">Limpar formulário</button>
+            <button id="clearButton" class="ghost" type="button">Limpar formulário</button>
           </div>
         </form>
 
