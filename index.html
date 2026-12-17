@@ -109,6 +109,14 @@
           </div>
         </div>
 
+        <details class="collapsible-section patient-sheet" id="patientSheet" open>
+          <summary>
+            <span class="collapsible-summary-title">Ficha do paciente</span>
+            <span id="patientSheetMeta" class="collapsible-summary-meta"></span>
+          </summary>
+          <div class="collapsible-content" id="patientSheetBody"></div>
+        </details>
+
         <details class="collapsible-section antibiotic-section" id="antibioticSection">
           <summary>
             <span class="collapsible-summary-title">Antibioticoterapia</span>
@@ -182,8 +190,9 @@
             <p class="hint">Define o DIH e os dias de antibiótico gravados no texto.</p>
           </section>
 
-          <section>
-            <h2>1. Identificação e contexto</h2>
+          <section class="stable-section" id="stableSection">
+            <h2><span class="h2-text"><b>Dados estáveis</b><small id="stableMeta"></small><small id="stableChips" class="stable-chips"></small></span></h2>
+            <p class="hint">Carregados da última evolução e acumulados automaticamente. Confira e altere só o que mudou: tudo isto entra no texto.</p>
 
             <div class="grid two">
               <label># Diagnósticos
@@ -206,14 +215,27 @@
             <label># Invasões / dispositivos
               <textarea name="invasoes" rows="2" placeholder="Ex.: CVC VJID (D0 04/11/26)"></textarea>
             </label>
+            <p class="hint">Escreva a data de início como (D0 dd/mm/aa) e o app calcula o dia (D#) a cada evolução, mantendo o D0 entre parênteses.</p>
 
             <label>HDA
               <textarea name="hda" class="large" rows="6" placeholder="História e evolução desde a admissão"></textarea>
             </label>
+
+            <label>Pareceres
+              <textarea name="pareceres" rows="3" placeholder="Especialidade: resumo do parecer"></textarea>
+            </label>
+
+            <label>Laboratoriais anteriores
+              <textarea name="labsAnteriores" rows="4" placeholder="Os exames de cada dia passam para cá, com a data, na evolução seguinte"></textarea>
+            </label>
+
+            <label>Imagens e laudos anteriores
+              <textarea name="imagemAnteriores" rows="4" placeholder="Os laudos novos passam para cá, com a data, na evolução seguinte"></textarea>
+            </label>
           </section>
 
           <section>
-            <h2>2. Últimas 24 horas</h2>
+            <h2>1. Últimas 24 horas</h2>
 
             <div class="vitals" aria-label="Sinais vitais nas últimas 24 horas">
               <span class="vital-head">Parâmetro</span>
@@ -265,7 +287,7 @@
           </section>
 
           <section>
-            <h2>3. Exame físico</h2>
+            <h2>2. Exame físico</h2>
             <p class="hint">Marque somente os achados que devem constar no texto.</p>
 
             <p class="exam-vitals-title">Sinais vitais no momento do exame</p>
@@ -288,10 +310,10 @@
           </section>
 
           <section>
-            <h2>4. Exames complementares</h2>
+            <h2>3. Exames de hoje</h2>
 
             <h3 class="subhead">Laboratoriais</h3>
-            <p class="hint">Digite apenas o resultado; o nome do exame é inserido automaticamente.</p>
+            <p class="hint">Digite apenas o resultado de hoje; o nome do exame é inserido automaticamente. Na próxima evolução, estes resultados passam sozinhos para "Laboratoriais anteriores".</p>
 
             <div id="labGrid" class="lab-grid"></div>
 
@@ -299,17 +321,13 @@
               <input name="labOutros" placeholder="Ex.: Lactato 2,1 / TGO 40 / TGP 38">
             </label>
 
-            <label class="spaced">Exames de imagem
-              <textarea name="imagem" rows="5" placeholder="Data e principais achados"></textarea>
-            </label>
-
-            <label class="spaced">Pareceres
-              <textarea name="pareceres" rows="3" placeholder="Especialidade: resumo do parecer"></textarea>
+            <label class="spaced">Exames de imagem novos
+              <textarea name="imagem" rows="4" placeholder="Data e principais achados"></textarea>
             </label>
           </section>
 
           <section>
-            <h2>5. Impressão, conduta e pendências</h2>
+            <h2>4. Impressão, conduta e pendências</h2>
 
             <label>Impressão
               <textarea name="impressao" class="large" rows="5"></textarea>
