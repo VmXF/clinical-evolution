@@ -316,6 +316,67 @@ function bulletList(label, name) {
     : "";
 }
 
+/* ===== Dias de invasões (D0 entre parênteses) e acúmulo de exames anteriores ===== */
+
+function isoToday() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function evolutionDateISO() {
+  const picked = value("evolutionDate");
+  return /^\d{4}-\d{2}-\d{2}$/.test(picked) ? picked : isoToday();
+}
+
+function utcFromISO(iso) {
+  const match = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+}
+
+function dayMonth(iso) {
+  const match = String(iso || "").match(/^\d{4}-(\d{2})-(\d{2})$/);
+  return match ? `${match[2]}/${match[1]}` : "";
+}
+
+// Remove "D41" gravado antes de "(D0 ...)" em textos de evoluções anteriores, para recalcular sem duplicar.
+function stripDeviceDays(text) {
+  return String(text || "").replace(/[ \t]*\bD\d+\b[ \t]*(?=\(\s*D0\b)/g, " ").replace(/[ \t]+$/gm, "");
+}
+
+// "CVC VJID (D0 04/11/26)" -> "CVC VJID D41 (D0 04/11/26)", contando D0 no dia de início.
+function annotateDevices(text, referenceISO) {
+  const reference = utcFromISO(referenceISO);
+  const cleaned = stripDeviceDays(text);
+  if (reference === null) return cleaned;
+  return cleaned.replace(/\(?\s*D0\s*:?\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*\)?/gi, (match, d, m, y, offset, whole) => {
+    const day = Number(d);
+    const month = Number(m);
+    let year = y ? Number(y) : new Date(reference).getUTCFullYear();
+    if (y && y.length <= 2) year += 2000;
+    let start = Date.UTC(year, month - 1, day);
+    if (!y && start > reference) start = Date.UTC(year - 1, month - 1, day);
+    const check = new Date(start);
+    if (check.getUTCDate() !== day || check.getUTCMonth() !== month - 1) return match;
+    const diff = Math.floor((reference - start) / 86400000);
+    if (diff < 0) return match;
+    const lead = offset > 0 && !/\s/.test(whole[offset - 1]) ? " " : "";
+    return `${lead}D${diff} (D0 ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${String(check.getUTCFullYear()).slice(-2)})`;
+  });
+}
+
+function devicesLine() {
+  const text = annotateDevices(value("invasoes"), evolutionDateISO());
+  return text ? `# Invasões: ${text}` : "";
+}
+
+// Move o que era "de hoje" na evolução anterior para o histórico, com a data de cada linha.
+function rollExamHistory(todayText, previousText, dateISO) {
+  const label = dayMonth(dateISO);
+  const lines = text => String(text || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const dated = lines(todayText).map(line => (label ? `(${label}) ${line}` : line));
+  return [...dated, ...lines(previousText)].join("\n");
+}
+
 // Sinais vitais aferidos no momento do exame (diferente das faixas das últimas 24 horas).
 function vitalSignsLine() {
   const pas = value("vsPas");
@@ -347,7 +408,7 @@ function generateNote() {
     textLine("# Alergias", "alergias"),
     textLine("# HPP", "hpp"),
     textLine("# Medicações de uso contínuo", "medicacoesUso"),
-    textLine("# Invasões", "invasoes"),
+    devicesLine(),
     value("hda") ? `HDA:\n${value("hda")}` : ""
   ].filter(Boolean).join("\n");
 
@@ -372,7 +433,9 @@ function generateNote() {
 
   const complementary = section("EXAMES COMPLEMENTARES", [
     labsLine(),
-    textLine("Imagem", "imagem")
+    textLine("Laboratoriais anteriores", "labsAnteriores"),
+    textLine("Imagem", "imagem"),
+    textLine("Imagem anteriores", "imagemAnteriores")
   ]);
 
   const parecereSection = section("PARECERES", [value("pareceres")]);
@@ -474,7 +537,7 @@ document.querySelector("#copyButton").addEventListener("click", async () => {
 const SECTION_TITLES = ["ÚLTIMAS 24 HORAS", "EXAME FÍSICO", "EXAMES COMPLEMENTARES", "PARECERES", "IMPRESSÃO", "CONDUTA", "PENDÊNCIAS"];
 
 const LAST24_LABELS = ["PAS", "PAD", "FC", "SpO₂", "Temp", "Débito urinário", "Drenos", "Outros débitos", "Intercorrências", "Queixas / evolução subjetiva"];
-const COMPLEMENTARY_LABELS = ["Laboratoriais", "Imagem"];
+const COMPLEMENTARY_LABELS = ["Laboratoriais anteriores", "Imagem anteriores", "Laboratoriais", "Imagem"];
 
 // Exame físico "padrão normal". Ajuste livremente: cada chave é o nome do campo no formulário.
 const NORMAL_EXAM = {
@@ -550,9 +613,11 @@ function parseHeadFields(lines) {
   });
 
   fields.diagnosticos = dx.filter(Boolean).join("\n");
+  buffers.invasoes = buffers.invasoes.map(line => line);
   Object.keys(buffers).forEach(key => {
     fields[key] = buffers[key].join("\n").trim();
   });
+  fields.invasoes = stripDeviceDays(fields.invasoes).trim();
   return fields;
 }
 
@@ -636,6 +701,12 @@ function parseEvolutionText(text) {
     subjetivo: last24.find(item => item.label.startsWith("Queixas"))?.text || "",
     examLines: (sections["EXAME FÍSICO"] || []).map(line => line.trim()).filter(Boolean),
     complementary: complementary.map(item => `${item.label}: ${item.text}`),
+    complementaryFields: {
+      labs: complementary.find(item => item.label === "Laboratoriais")?.text || "",
+      labsPrev: complementary.find(item => item.label === "Laboratoriais anteriores")?.text || "",
+      imagem: complementary.find(item => item.label === "Imagem")?.text || "",
+      imagemPrev: complementary.find(item => item.label === "Imagem anteriores")?.text || ""
+    },
     condutas: bulletTexts(sections["CONDUTA"] || []),
     pendencias: bulletTexts(sections["PENDÊNCIAS"] || [])
   };
@@ -669,6 +740,8 @@ window.EvoForm = {
   generate: generateNote,
   reset: resetForm,
   parse: parseEvolutionText,
+  annotateDevices,
+  roll: rollExamHistory,
   setFields: setFormFields,
   applyExam,
   applyNormalExam: () => applyExam(NORMAL_EXAM, {}),
