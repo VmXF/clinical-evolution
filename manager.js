@@ -95,7 +95,16 @@
     return patient.evolutions.some(item => item.date === date);
   }
 
-  // Antibióticos em uso na data informada, com o dia de tratamento (início = D1).
+  // Dia do antibiótico: dose contínua conta o dia do início como D0; dose única conta como D1.
+  function antibioticDay(item, date) {
+    const count = dayNumber(item.startDate, date);
+    if (count === null) return null;
+    return item.singleDose ? count : count - 1;
+  }
+
+  const antibioticBase = item => (item.singleDose ? 1 : 0);
+
+  // Antibióticos em uso na data informada, sempre com o D0 (ou D1) do início entre parênteses.
   function antibioticEntries(patient, date) {
     return (patient.antibiotics || [])
       .filter(item => parseISO(item.startDate) && item.startDate <= date && (item.status === "active" || (item.endDate && item.endDate >= date)))
@@ -104,15 +113,18 @@
         const ended = item.status !== "active" && item.endDate === date;
         return {
           name: item.name,
-          day: dayNumber(item.startDate, date),
+          day: antibioticDay(item, date),
+          base: antibioticBase(item),
           start: item.startDate,
+          singleDose: Boolean(item.singleDose),
           note: ended ? (item.status === "suspended" ? " (suspenso)" : " (finalizado)") : ""
         };
       });
   }
 
   function antibioticsOn(patient, date) {
-    return antibioticEntries(patient, date).map(item => `${item.name} D${item.day}${item.note}`);
+    return antibioticEntries(patient, date)
+      .map(item => `${item.name} D${item.day} (D${item.base} ${toShortDate(item.start)})${item.note}`);
   }
 
   function latestConducts(patient, beforeDate = null) {
@@ -672,6 +684,7 @@
     $("#patientMeta").textContent = `Internação em ${fmtDate(patient.admissionDate)} · ${todayDay && todayDay > 0 ? `D${todayDay}` : "Conferir data de internação"}`;
     $("#patientStatus").textContent = patient.status === "archived" ? `Alta em ${fmtDate(patient.dischargedAt)}` : "Internado";
     renderAntibiotics(patient);
+    renderPatientSheet(patient);
     const evolvedToday = evolvedOn(patient, localISO());
     $("#newEvolutionButton").textContent = evolvedToday ? "Editar evolução de hoje" : newEvolutionLabel;
     $("#dischargeButton").hidden = patient.status === "archived";
@@ -1030,17 +1043,9 @@
     repeatButton.disabled = true;
     repeatButton.textContent = "Repetir exame da última evolução";
 
+    loadStableFields(patient);
+
     if (patient) {
-      const last = latestEvolution(patient);
-      if (last) {
-        const parsed = EvoForm.parse(last.text);
-        EvoForm.setFields(parsed.fields);
-        if (parsed.hasExam) {
-          examRepeatSource = parsed.exam;
-          repeatButton.disabled = false;
-          repeatButton.textContent = `Repetir exame de ${toDayMonth(last.date)}`;
-        }
-      }
       patient.pendings
         .filter(item => !item.done)
         .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
@@ -1078,8 +1083,10 @@
   }
 
   function parseAtbText(value) {
-    const match = String(value).match(/^(.*?) D(\d+)( \((?:suspenso|finalizado)\))?$/);
-    return match ? { name: match[1], day: Number(match[2]), start: "", note: match[3] || "" } : { name: String(value), day: "", start: "", note: "" };
+    const match = String(value).match(/^(.*?) D(\d+)(?: \(D([01]) (\d{2}\/\d{2}\/\d{2})\))?( \((?:suspenso|finalizado)\))?$/);
+    return match
+      ? { name: match[1], day: Number(match[2]), base: match[3] ? Number(match[3]) : 0, start: "", startLabel: match[4] || "", note: match[5] || "" }
+      : { name: String(value), day: "", base: 0, start: "", startLabel: "", note: "" };
   }
 
   // Dados do modelo do hospital: o texto é a fonte principal; antibióticos e DIH vêm do cadastro quando possível.
@@ -1099,7 +1106,7 @@
       hda: parsed.fields.hda,
       hpp: parsed.fields.hpp,
       alergias: parsed.fields.alergias,
-      invasoes: parsed.fields.invasoes,
+      invasoes: EvoForm.annotateDevices(parsed.fields.invasoes, date),
       medicacoesUso: parsed.fields.medicacoesUso,
       exames: parsed.complementary,
       last24: parsed.last24,
@@ -1282,8 +1289,10 @@
       title.setAttribute("role", "button");
       title.tabIndex = 0;
       title.setAttribute("aria-expanded", "true");
-      const toggle = () => {
-        const collapsed = section.classList.toggle("collapsed");
+
+      const setCollapsed = collapsed => {
+        if (section.classList.contains("collapsed") === collapsed) return;
+        section.classList.toggle("collapsed", collapsed);
         title.setAttribute("aria-expanded", String(!collapsed));
         [...section.children].forEach(child => {
           if (child === head) return;
@@ -1295,6 +1304,9 @@
           }
         });
       };
+      section.setCollapsed = setCollapsed;
+
+      const toggle = () => setCollapsed(!section.classList.contains("collapsed"));
       title.addEventListener("click", toggle);
       title.addEventListener("keydown", event => {
         if (event.key === "Enter" || event.key === " ") {
@@ -1303,6 +1315,128 @@
         }
       });
     });
+  }
+
+  // ----- Dados estáveis: o que foi carregado da evolução anterior e o que mudou hoje -----
+  const STABLE_FIELDS = [
+    ["diagnosticos", "Dx"], ["alergias", "Alergias"], ["hpp", "HPP"], ["medicacoesUso", "Medicações"],
+    ["invasoes", "Invasões"], ["hda", "HDA"], ["pareceres", "Pareceres"],
+    ["labsAnteriores", "Labs anteriores"], ["imagemAnteriores", "Imagens anteriores"]
+  ];
+  let stableBaseline = null;
+
+  const stableField = name => document.querySelector(`#noteForm [name="${name}"]`);
+
+  function setupStableBadges() {
+    STABLE_FIELDS.forEach(([name]) => {
+      const field = stableField(name);
+      const label = field?.closest("label");
+      if (!label || label.querySelector("[data-stable-badge]")) return;
+      const badge = document.createElement("em");
+      badge.className = "stable-badge";
+      badge.dataset.stableBadge = name;
+      badge.hidden = true;
+      label.insertBefore(badge, field);
+    });
+  }
+
+  function refreshStableStatus() {
+    const section = $("#stableSection");
+    if (!section) return;
+    let changed = 0;
+    const present = [];
+    STABLE_FIELDS.forEach(([name, shortName]) => {
+      const now = String(stableField(name)?.value || "").trim();
+      const base = stableBaseline ? (stableBaseline.values[name] || "") : "";
+      const badge = section.querySelector(`[data-stable-badge="${name}"]`);
+      let text = "";
+      let kind = "";
+      if (stableBaseline) {
+        if (base && now === base) {
+          text = name.endsWith("Anteriores") ? `acumulado até ${toDayMonth(stableBaseline.date)}` : `mantido de ${toDayMonth(stableBaseline.date)}`;
+          kind = "kept";
+        } else if (base && !now) {
+          text = "vazio";
+          kind = "empty";
+          changed += 1;
+        } else if (base !== now) {
+          text = base ? "alterado hoje" : "novo";
+          kind = "changed";
+          changed += 1;
+        }
+      }
+      if (badge) {
+        badge.textContent = text;
+        badge.dataset.kind = kind;
+        badge.hidden = !text;
+      }
+      if (now) present.push(shortName);
+    });
+    $("#stableMeta").textContent = stableBaseline
+      ? `Carregado da evolução de ${toDayMonth(stableBaseline.date)} · ${changed ? `${changed} campo(s) alterado(s)` : "sem alterações"}`
+      : "Sem evolução anterior — preencha o que se aplica";
+    $("#stableChips").textContent = present.length ? present.join(" · ") : "Nenhum campo preenchido";
+  }
+
+  function loadStableFields(patient) {
+    stableBaseline = null;
+    const last = patient ? latestEvolution(patient) : null;
+    if (last) {
+      const parsed = EvoForm.parse(last.text);
+      const complementary = parsed.complementaryFields;
+      EvoForm.setFields({
+        ...parsed.fields,
+        labsAnteriores: EvoForm.roll(complementary.labs, complementary.labsPrev, last.date),
+        imagemAnteriores: EvoForm.roll(complementary.imagem, complementary.imagemPrev, last.date)
+      });
+      stableBaseline = {
+        date: last.date,
+        values: Object.fromEntries(STABLE_FIELDS.map(([name]) => [name, String(stableField(name)?.value || "").trim()]))
+      };
+      examRepeatSource = parsed.hasExam ? parsed.exam : null;
+      const repeatButton = $("#examRepeatButton");
+      repeatButton.disabled = !parsed.hasExam;
+      repeatButton.textContent = parsed.hasExam ? `Repetir exame de ${toDayMonth(last.date)}` : "Repetir exame da última evolução";
+    }
+    $("#stableSection")?.setCollapsed?.(Boolean(last));
+    refreshStableStatus();
+  }
+
+  // ----- Ficha do paciente (tela do leito): só leitura, montada da última evolução -----
+  function renderPatientSheet(patient) {
+    const body = $("#patientSheetBody");
+    const meta = $("#patientSheetMeta");
+    if (!body || !meta) return;
+    const today = localISO();
+    const last = latestEvolution(patient);
+    const parsed = last ? EvoForm.parse(last.text) : null;
+    const fields = parsed ? parsed.fields : {};
+    const complementary = parsed ? parsed.complementaryFields : {};
+    const open = patient.pendings.filter(item => !item.done).map(item => item.text);
+    const conducts = latestConducts(patient);
+
+    const rows = [
+      ["Diagnósticos", fields.diagnosticos],
+      ["Alergias", fields.alergias],
+      ["HPP", fields.hpp],
+      ["Medicações de uso", fields.medicacoesUso],
+      ["Invasões", parsed ? EvoForm.annotateDevices(fields.invasoes, today) : ""],
+      ["Antibióticos", antibioticsOn(patient, today).join("\n")],
+      ["Pareceres", fields.pareceres],
+      ["Laboratoriais", parsed ? EvoForm.roll(complementary.labs, complementary.labsPrev, last.date) : ""],
+      ["Imagens e laudos", parsed ? EvoForm.roll(complementary.imagem, complementary.imagemPrev, last.date) : ""],
+      ["Pendências abertas", open.join("\n")],
+      [conducts.date ? `Conduta de ${toDayMonth(conducts.date)}` : "Conduta", conducts.texts.join("\n")]
+    ].filter(([, text]) => String(text || "").trim());
+
+    meta.textContent = last ? `da evolução de ${toDayMonth(last.date)}` : "";
+    body.innerHTML = rows.length
+      ? rows.map(([label, text]) => `
+          <div class="sheet-row">
+            <b>${escapeHTML(label)}</b>
+            <span>${escapeHTML(String(text).trim()).replace(/\n/g, "<br>")}</span>
+          </div>`).join("")
+      : `<p class="muted-empty">Ainda não há evolução registrada. A ficha é montada a partir da última evolução.</p>`;
   }
 
   function bindBedReorder() {
@@ -1444,8 +1578,10 @@
     const history = patient.antibiotics.filter(item => item.status !== "active");
 
     const treatmentDay = item => {
-      const day = dayNumber(item.startDate);
-      return day && day > 0 ? `D${day}` : `início em ${fmtDate(item.startDate)}`;
+      const day = antibioticDay(item, localISO());
+      return day !== null && day >= antibioticBase(item)
+        ? `D${day} (D${antibioticBase(item)} ${toShortDate(item.startDate)})`
+        : `início em ${fmtDate(item.startDate)}`;
     };
 
     const activeSummary = active.map(item => `${item.name} ${treatmentDay(item)}`);
@@ -1461,7 +1597,7 @@
           <strong>${escapeHTML(item.name)}</strong>
           <p>
             ${item.status === "active"
-              ? `Em uso · iniciado em ${fmtDate(item.startDate)} · ${treatmentDay(item)}`
+              ? `Em uso · ${treatmentDay(item)}${item.singleDose ? " · dose única" : ""}`
               : `${item.status === "suspended" ? "Suspenso" : "Finalizado"} em ${fmtDate(item.endDate)} · iniciado em ${fmtDate(item.startDate)}`
             }
           </p>
@@ -1470,6 +1606,7 @@
           ? `<div class="antibiotic-actions">
               <button class="small secondary" type="button" data-abx-end="${escapeHTML(item.id)}" data-status="completed">Finalizar</button>
               <button class="small secondary" type="button" data-abx-end="${escapeHTML(item.id)}" data-status="suspended">Suspender</button>
+              <button class="small secondary" type="button" data-abx-dose="${escapeHTML(item.id)}">${item.singleDose ? "Marcar dose contínua" : "Marcar dose única"}</button>
             </div>`
           : `<span class="abx-status">${item.status === "suspended" ? "Suspenso" : "Finalizado"}</span>`
         }
@@ -1494,6 +1631,20 @@
       `
       : `<p class="muted-empty">Nenhuma antibioticoterapia registrada.</p>`;
 
+    list.querySelectorAll("[data-abx-dose]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const item = patient.antibiotics.find(entry => entry.id === button.dataset.abxDose);
+        if (!item) return;
+        item.singleDose = !item.singleDose;
+        item.updatedAt = new Date().toISOString();
+        patient.updatedAt = item.updatedAt;
+        await persist();
+        renderPatient(patient);
+        renderHome();
+        showToast(`${item.name}: contagem ${item.singleDose ? "de dose única (início = D1)" : "de dose contínua (início = D0)"}.`);
+      });
+    });
+
     list.querySelectorAll("[data-abx-end]").forEach(button => {
       button.addEventListener("click", () =>
         endAntibiotic(patient, button.dataset.abxEnd, button.dataset.status)
@@ -1506,13 +1657,14 @@
       <label>Antibiótico padronizado<select name="standard"><option value="">Selecione...</option>${ANTIBIOTICS.map(item => `<option value="${escapeHTML(item)}">${escapeHTML(item)}</option>`).join("")}</select></label>
       <label>Ou antibiótico não padronizado<input name="custom" maxlength="100" placeholder="Digite o nome, se não estiver na lista"></label>
       <label>Data de início<input name="startDate" type="date" value="${localISO()}" required></label>
-      <p class="form-hint">Se preencher o campo não padronizado, ele terá prioridade sobre a seleção acima.</p>`, async data => {
+      <label class="check-row"><input type="checkbox" name="singleDose"> Dose única (o dia do início conta como D1)</label>
+      <p class="form-hint">Se preencher o campo não padronizado, ele terá prioridade sobre a seleção acima. Nos demais antibióticos, o dia do início conta como D0.</p>`, async data => {
       const name = String(data.get("custom") || "").trim() || String(data.get("standard") || "").trim();
       const startDate = String(data.get("startDate") || "");
       if (!name) throw new Error("Selecione ou informe o antibiótico.");
       if (!parseISO(startDate)) throw new Error("Informe uma data de início válida.");
       if (!Array.isArray(patient.antibiotics)) patient.antibiotics = [];
-      patient.antibiotics.push({ id: uid(), name, startDate, endDate: null, status: "active", createdAt: new Date().toISOString() });
+      patient.antibiotics.push({ id: uid(), name, startDate, endDate: null, status: "active", singleDose: Boolean(data.get("singleDose")), createdAt: new Date().toISOString() });
       patient.updatedAt = new Date().toISOString();
       await persist();
       closeModal();
@@ -1606,12 +1758,15 @@
     bindAntibioticControls();
     bindBedReorder();
     setupCollapsibleSections();
+    setupStableBadges();
+    $("#noteForm").addEventListener("input", refreshStableStatus);
 
     $("#handoffButton").addEventListener("click", showHandoff);
     $("#saveCopyButton").addEventListener("click", saveAndCopy);
     $("#saveDocxButton").addEventListener("click", () => saveOutput({ docx: true }));
     $("#clearButton").addEventListener("click", () => {
       if (!$("#evolutionDate").value) $("#evolutionDate").value = localISO();
+      refreshStableStatus();
     });
     $("#examNormalButton").addEventListener("click", () => {
       if (!confirmReplaceExam()) return;
