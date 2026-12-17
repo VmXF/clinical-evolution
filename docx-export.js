@@ -114,7 +114,8 @@
     if (model.diagnosticos.length) model.diagnosticos.forEach(item => first.push(heading(`# ${item}`)));
     else first.push(heading("# Diagnóstico(s):"));
     model.atbs.forEach(item => {
-      const start = item.start ? ` (D0 ${shortDate(item.start)})` : "";
+      const startText = item.start ? shortDate(item.start) : (item.startLabel || "");
+      const start = startText ? ` (D${item.base === 1 ? 1 : 0} ${startText})` : "";
       first.push(heading(`# D${item.day} ${item.name}${start}${item.note || ""}`));
     });
     first.push(...labelled("# HDA:", model.hda));
