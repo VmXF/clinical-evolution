@@ -30,7 +30,7 @@ Abra a aplicação instalada, desligue a conexão do dispositivo, reabra-a e ger
 - A data de internação permanece no cadastro do paciente e é usada para calcular o DIH; não é repetida no formulário de evolução.
 - Os registros ficam no IndexedDB do navegador neste dispositivo. Exporte backups JSON regularmente. A restauração substitui os dados locais atuais.
 
-O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui ícones PNG 192×192 e 512×512, manifesto com escopo e Service Worker versão 21. O Service Worker atualiza os arquivos pela rede quando disponível e usa o cache apenas como fallback offline. A inicialização da interface não aguarda a verificação de backup externo ou a proteção persistente do armazenamento. O armazenamento local não é sincronizado nem criptografado automaticamente.
+O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui ícones PNG 192×192 e 512×512, manifesto com escopo e Service Worker versão 22. O Service Worker atualiza os arquivos pela rede quando disponível e usa o cache apenas como fallback offline. A inicialização da interface não aguarda a verificação de backup externo ou a proteção persistente do armazenamento. O armazenamento local não é sincronizado nem criptografado automaticamente.
 
 
 ## Fluxo de visita (novidades)
@@ -51,3 +51,11 @@ O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui 
 - **Gerador:** os títulos das seções recolhem/expandem ao toque; "Limpar formulário" pede confirmação. Os botões de salvar ficam apenas no fim do formulário, para evitar salvar sem querer ao rolar.
 - **Visual:** tema renovado (cartões arredondados, paleta teal/slate, chips, áreas de toque maiores, margens seguras e cor da barra do sistema). As cores ficam nas variáveis do início de `styles.css`.
 - **Sinais vitais no exame físico:** PAS, PAD, FC, FR, SpO₂, Tax e HGT aferidos no momento do exame entram como a primeira linha de "EXAME FÍSICO" (`Sinais vitais: PA 120x80 mmHg; FC 78 bpm; …`). São separados das faixas de 24 horas e não são repetidos por "Repetir exame" nem alterados por "Exame normal".
+
+## Reavaliação de paciente já conhecido
+
+- **Dados estáveis x hoje:** o gerador separa o que muda pouco (Dx, alergias, HPP, medicações, invasões, HDA, pareceres, laboratoriais e imagens anteriores) do que se atualiza todo dia. O bloco **Dados estáveis** abre recolhido quando há evolução anterior, mostra de qual evolução foi carregado e marca cada campo como *mantido de dd/mm*, *alterado hoje*, *novo* ou *vazio*. Tudo continua entrando no texto.
+- **Acúmulo automático de exames:** o que foi digitado como "de hoje" (laboratoriais e imagens) passa para "anteriores" na evolução seguinte, com a data de cada linha, e fica acumulado até você apagar.
+- **Dia de invasões:** escreva `(D0 dd/mm/aa)` no campo de invasões e o app calcula o dia a cada evolução (`CVC VJID D41 (D0 04/11/26)`), sempre com o D0 entre parênteses. Isso vale para o texto, a ficha e o .docx.
+- **Antibióticos:** o dia do início conta como **D0** (`Ceftriaxona D3 (D0 11/12/26)`). Para dose única, o dia do início conta como **D1** (`(D1 11/12/26)`); marque ao adicionar o ATB ou depois, no botão "Marcar dose única/contínua".
+- **Ficha do paciente:** na tela do leito, um resumo só de leitura montado da última evolução e do cadastro (Dx, alergias, HPP, medicações, invasões e ATB com dia, pareceres, laboratoriais, imagens, pendências e última conduta). Não guarda cópia dos dados: lê o que está na evolução.
