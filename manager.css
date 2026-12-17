@@ -310,3 +310,29 @@ section.collapsible.collapsed{padding-top:14px;padding-bottom:14px}
 .exam-vitals label{margin:0;font-size:.78rem;font-weight:700;color:var(--muted)}
 .exam-vitals input{margin-top:3px;padding:8px 9px;text-align:center}
 @media(max-width:640px){.exam-vitals{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Dados estáveis x hoje */
+.stable-section{border-left:4px solid #5eead4;background:linear-gradient(180deg,#f0fdfa 0,#fff 90px)}
+.h2-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.h2-text b{font-weight:750}
+.h2-text small{font-weight:500;color:var(--muted);font-size:.78rem;line-height:1.35}
+.stable-chips{color:var(--brand-dark)!important;font-weight:600!important}
+.stable-badge{font-style:normal;margin-left:8px;font-size:.68rem;padding:2px 9px;border-radius:99px;font-weight:700;vertical-align:middle;letter-spacing:.01em}
+.stable-badge[data-kind="kept"]{background:#dcfce7;color:#166534}
+.stable-badge[data-kind="changed"]{background:#fef3c7;color:#92400e}
+.stable-badge[data-kind="empty"]{background:#fee2e2;color:#b91c1c}
+.check-row{display:flex;align-items:center;gap:10px;font-weight:600}
+.check-row input{width:20px;height:20px;margin:0;accent-color:var(--brand)}
+
+/* Ficha do paciente */
+.patient-sheet .collapsible-content{padding-top:4px}
+.sheet-row{display:grid;grid-template-columns:132px 1fr;gap:4px 14px;padding:10px 0;border-top:1px solid var(--line);font-size:.92rem;line-height:1.45}
+.sheet-row:first-child{border-top:0}
+.sheet-row b{color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.05em;padding-top:2px}
+.sheet-row span{overflow-wrap:anywhere}
+@media(max-width:640px){.sheet-row{grid-template-columns:1fr;gap:2px}}
+
+.stable-badge{display:inline-block;justify-self:start;width:fit-content;margin:3px 0 6px}
+#noteForm label>.stable-badge{margin-left:0}
+.sheet-row{padding:8px 0;font-size:.88rem}
+.sheet-row b{font-size:.7rem}
