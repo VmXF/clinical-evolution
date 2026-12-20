@@ -412,3 +412,12 @@ section.collapsible.collapsed{padding-top:14px;padding-bottom:14px}
 #prescriptionScreen .actions .ghost{margin-left:auto}
 
 .manager-modal{max-height:92vh;overflow:auto}
+
+/* Envio por e-mail */
+.email-group{border:1px solid var(--line,#dbe3ea);border-radius:12px;padding:8px 12px 10px;margin:0 0 12px;display:grid;gap:6px}
+.email-group legend{font-size:.8rem;font-weight:700;color:var(--muted,#64748b);padding:0 6px}
+.manager-modal .email-choice,.manager-modal .email-check{display:flex;flex-direction:row;align-items:center;gap:12px;padding:8px 4px;min-height:44px;margin:0;font-weight:500}
+.manager-modal .email-choice input,.manager-modal .email-check input{width:20px;height:20px;margin:0;flex:none;padding:0}
+.email-choice span{display:grid;gap:2px}
+.email-choice small{color:var(--muted,#64748b);font-size:.78rem;word-break:break-all}
+.email-group input[type=email]{margin-top:2px}
