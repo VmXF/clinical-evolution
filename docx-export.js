@@ -341,5 +341,30 @@
     return "downloaded";
   }
 
-  window.DocxExport = { createBlob, deliver, zip: zipFiles, mime: DOCX_MIME, config: DOCX_CONFIG };
+  // Entrega vários arquivos de uma vez (um único e-mail/compartilhamento). Sem compartilhamento nativo, baixa um a um.
+  async function deliverMany(items, options = {}) {
+    const files = items.map(item => new File([item.blob], safeFileName(item.name), { type: item.blob.type || DOCX_MIME }));
+    if (navigator.canShare && navigator.canShare({ files })) {
+      try {
+        await navigator.share({ files, title: options.title || files[0].name, ...(options.text ? { text: options.text } : {}) });
+        return "shared";
+      } catch (error) {
+        if (error && error.name === "AbortError") return "cancelled";
+      }
+    }
+    for (const file of files) {
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    return "downloaded";
+  }
+
+  window.DocxExport = { createBlob, deliver, deliverMany, zip: zipFiles, config: DOCX_CONFIG };
 })();
