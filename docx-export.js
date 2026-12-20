@@ -319,12 +319,12 @@
   }
 
   // Abre o compartilhamento do sistema (Drive, Docs, e-mail…); sem suporte, baixa o arquivo.
-  async function deliver(blob, fileName) {
+  async function deliver(blob, fileName, options = {}) {
     const name = safeFileName(fileName);
     const file = new File([blob], name, { type: blob.type || DOCX_MIME });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: name });
+        await navigator.share({ files: [file], title: options.title || name, ...(options.text ? { text: options.text } : {}) });
         return "shared";
       } catch (error) {
         if (error && error.name === "AbortError") return "cancelled";
