@@ -446,12 +446,18 @@
         </div>`).join("");
     }).join("");
     bridge().showModal("Biblioteca e ajustes", `
-      <label>E-mail da clínica <small class="muted">(para o botão "Enviar por e-mail")</small>
-        <input type="email" name="clinicEmail" id="rxClinicEmail" value="${escapeHTML(bridge().state.rxEmail || "")}" autocomplete="off" placeholder="nome@clinica.com.br">
-      </label>
+      <fieldset><legend>E-mail da clínica <small class="muted">(para o botão "Enviar por e-mail")</small></legend>
+        <label class="check-row"><input type="radio" name="clinicEmail" value="enfermariacmmasculina@gmail.com"${bridge().state.rxEmail === "enfermariacmmasculina@gmail.com" ? " checked" : ""}> Clínica Médica Masculina <small class="muted">(enfermariacmmasculina@gmail.com)</small></label>
+        <label class="check-row"><input type="radio" name="clinicEmail" value="clinicafemininahac@gmail.com"${bridge().state.rxEmail === "clinicafemininahac@gmail.com" ? " checked" : ""}> Clínica Médica Feminina <small class="muted">(clinicafemininahac@gmail.com)</small></label>
+        <label class="check-row"><input type="radio" name="clinicEmail" value="alternate"${!["enfermariacmmasculina@gmail.com","clinicafemininahac@gmail.com"].includes(bridge().state.rxEmail) && bridge().state.rxEmail ? " checked" : ""}> Outro e-mail
+          <input type="email" name="altClinicEmail" value="${bridge().state.rxEmail && !["enfermariacmmasculina@gmail.com","clinicafemininahac@gmail.com"].includes(bridge().state.rxEmail) ? escapeHTML(bridge().state.rxEmail) : ""}" autocomplete="off" placeholder="email@exemplo.com">
+        </label>
+      </fieldset>
       <div class="rx-lib-head"><strong>Itens da biblioteca</strong><button type="button" class="small secondary" id="rxLibNew">+ Novo item</button></div>
       <div class="rx-lib-scroll">${grouped || `<p class="muted-empty">A biblioteca está vazia.</p>`}</div>`, async data => {
-      bridge().state.rxEmail = String(data.get("clinicEmail") || "").trim();
+      const choice = String(data.get("clinicEmail") || "").trim();
+      if (choice === "alternate") bridge().state.rxEmail = String(data.get("altClinicEmail") || "").trim();
+      else bridge().state.rxEmail = choice;
       await bridge().persist();
       bridge().closeModal();
       bridge().showToast("Ajustes salvos.");
