@@ -19,14 +19,6 @@
   const $ = selector => document.querySelector(selector);
   let db;
   let state = { beds: [...DEFAULT_BEDS], patients: [] };
-  const EVOLUTION_EMAILS = [
-    "enfermariacmmasculina@gmail.com",
-    "clinicafemininahac@gmail.com"
-  ];
-  const PRESCRIPTION_EMAILS = [
-    "enfermariacmmasculina@gmail.com",
-    "clinicafemininahac@gmail.com"
-  ];
   let currentPatientId = null;
   let modalCleanup = null;
   let externalBackupHandle = null;
@@ -175,14 +167,18 @@
     };
   }
 
+  const DEFAULT_CLINICS = {
+    masculina: "enfermariacmmasculina@gmail.com",
+    feminina: "clinicafemininahac@gmail.com"
+  };
+  const clinicEmails = () => ({ ...DEFAULT_CLINICS, ...(state.emailClinics || {}) });
+
   function normalizeState(savedState) {
     return {
       ...savedState,
+      emailClinics: { ...DEFAULT_CLINICS, ...(savedState.emailClinics || {}) },
       beds: Array.isArray(savedState.beds) ? savedState.beds.map(String) : [...DEFAULT_BEDS],
-      patients: Array.isArray(savedState.patients) ? savedState.patients.map(normalizePatient) : [],
-      rxLibrary: Array.isArray(savedState.rxLibrary) ? savedState.rxLibrary : undefined,
-      rxEmail: typeof savedState.rxEmail === "string" ? savedState.rxEmail : "",
-      evolutionEmail: typeof savedState.evolutionEmail === "string" ? savedState.evolutionEmail : ""
+      patients: Array.isArray(savedState.patients) ? savedState.patients.map(normalizePatient) : []
     };
   }
 
@@ -858,6 +854,8 @@
     const patient = getPatient(id);
     if (!patient) return;
     currentPatientId = patient.id;
+    const sheet = $("#patientSheet");
+    if (sheet) sheet.open = true;
     ["#antibioticSection", "#evolutionSection", "#conductSection", ".pending-collapsible"].forEach(selector => {
       const section = $(selector);
       if (section) section.open = false;
@@ -935,7 +933,8 @@
       <p class="form-hint">A alteração da seção CONDUTA também atualiza os registros diários que foram gerados por esta evolução. Condutas adicionadas diretamente no painel permanecem independentes.</p>
       <div class="modal-tools">
         <button type="button" class="small secondary" id="copyEvolutionButton">Copiar texto</button>
-        <button type="button" class="small secondary" id="sendEvolutionEmailButton">Enviar por e-mail</button>
+        <button type="button" class="small secondary" id="exportEvolutionButton">Exportar .docx</button>
+        <button type="button" class="small secondary" id="emailEvolutionButton">Enviar por e-mail</button>
       </div>
       <button type="button" class="text-danger" id="deleteEvolutionButton">Excluir esta evolução</button>`, async data => {
       const date = data.get("date");
@@ -956,19 +955,29 @@
     document.querySelector("#copyEvolutionButton")?.addEventListener("click", async () => {
       showToast(await copyText(editor.value.trim()) ? "Texto copiado." : "Não foi possível copiar.");
     });
-    document.querySelector("#sendEvolutionEmailButton")?.addEventListener("click", async () => {
+    document.querySelector("#exportEvolutionButton")?.addEventListener("click", async () => {
+      const date = editor.form.elements.date.value;
+      const text = editor.value.trim();
+      if (!parseISO(date) || !text) {
+        showToast("Informe a data e o texto antes de exportar.");
+        return;
+      }
+      try {
+        const blob = DocxExport.createBlob(docxModel(patient, date, text));
+        await DocxExport.deliver(blob, docxFileName(patient, date));
+      } catch (error) {
+        showToast("Não foi possível gerar o .docx.");
+      }
+    });
+    document.querySelector("#emailEvolutionButton")?.addEventListener("click", () => {
       const date = editor.form.elements.date.value;
       const text = editor.value.trim();
       if (!parseISO(date) || !text) {
         showToast("Informe a data e o texto antes de enviar.");
         return;
       }
-      try {
-        const blob = DocxExport.createBlob(docxModel(patient, date, text));
-        await sendEvolutionByEmail(blob, docxFileName(patient, date), patient, date);
-      } catch (error) {
-        showToast("Não foi possível gerar o .docx.");
-      }
+      if (text !== evolution.text && !confirm("As alterações ainda não salvas no texto serão enviadas, mas não ficam gravadas. Continuar?")) return;
+      openEmailDialog({ patient, date, evolutionText: text });
     });
     const deleteButton = document.querySelector("#deleteEvolutionButton");
     deleteButton?.addEventListener("click", async () => {
@@ -979,71 +988,6 @@
       renderPatient(patient);
       showToast("Evolução excluída.");
     });
-  }
-
-  async function sendEvolutionByEmail(blob, fileName, patient, date, text) {
-    const valid = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-    const saved = state.evolutionEmail || "";
-    const options = [
-      { id: "default-cm", label: "Clínica Médica Masculina", email: EVOLUTION_EMAILS[0] },
-      { id: "default-cf", label: "Clínica Médica Feminina", email: EVOLUTION_EMAILS[1] },
-      { id: "alternate", label: "Outro e-mail", email: "" }
-    ];
-
-    if (saved) {
-      const found = options.find(o => o.email && valid(o.email) && o.email.toLowerCase() === saved.toLowerCase());
-      if (found) return await deliverEvolutionEmail(blob, fileName, found.email, patient, date);
-    }
-
-    const listItems = options.map(option => {
-      const checked = option.email ? `value="${escapeHTML(option.id)}"` : `value="${escapeHTML(option.id)}"`;
-      return `<label class="check-row"><input type="radio" name="emailChoice" value="${escapeHTML(option.id)}"${option.id === "alternate" ? "" : " checked"}> ${escapeHTML(option.label)}${option.email ? ` <small class="muted">(${escapeHTML(option.email)})</small>` : ""}</label>`;
-    }).join("");
-    showModal("Enviar evolução por e-mail", `
-      <p class="form-hint">Escolha o destinatário e clique em Enviar. O app abrirá o compartilhamento do sistema com o arquivo em anexo.</p>
-      <fieldset><legend>Destinatário</legend>${listItems}</fieldset>
-      <label>E-mail alternativo <small class="muted">(se escolheu "Outro e-mail")</small>
-        <input type="email" name="altEmail" id="altEmailInput" value="" autocomplete="off" placeholder="email@exemplo.com">
-      </label>
-    `, async data => {
-      const choice = String(data.get("emailChoice") || "default-cm");
-      let target = "";
-      if (choice === "alternate") target = String(data.get("altEmail") || "").trim();
-      else target = options.find(o => o.id === choice)?.email || "";
-      if (!valid(target)) throw new Error("Informe um e-mail válido.");
-      state.evolutionEmail = target;
-      await persist();
-      await deliverEvolutionEmail(blob, fileName, target, patient, date);
-    }, "Enviar");
-    const radio = document.querySelector("#altEmailInput");
-    const refreshAlt = () => {
-      const choice = document.querySelector('input[name="emailChoice"]:checked')?.value || "";
-      radio.hidden = choice !== "alternate";
-    };
-    document.querySelectorAll('input[name="emailChoice"]').forEach(r => r.addEventListener("change", refreshAlt));
-    refreshAlt();
-  }
-
-  async function deliverEvolutionEmail(blob, fileName, to, patient, date) {
-    const dateLabel = fmtDate(date);
-    const subject = `Evolução leito ${patient.bed || ""} - ${dateLabel}`;
-    const body = `Segue em anexo a evolução do leito ${patient.bed || ""} de ${dateLabel} (arquivo .docx).`;
-    const docxMime = window.DocxExport?.mime || "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-    const file = new File([blob], fileName, { type: blob.type || docxMime });
-    const canShareFiles = Boolean(navigator.canShare && navigator.canShare({ files: [file] }));
-    if (canShareFiles) {
-      try {
-        await navigator.clipboard.writeText(to);
-        showToast(`E-mail copiado (${to}). Cole no campo "Para".`);
-      } catch (_) { /* sem clipboard */ }
-      const result = await DocxExport.deliver(blob, fileName, { title: subject, text: body });
-      showToast(result === "shared" ? "Evolução enviada ao compartilhamento." : result === "downloaded" ? "Evolução baixada (.docx)." : "Evolução salva no app.");
-    } else {
-      const result = await DocxExport.deliver(blob, fileName);
-      const mailto = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body + "\n\nAnexe o arquivo baixado: " + fileName)}`;
-      window.location.href = mailto;
-      showToast("Arquivo baixado. Anexe-o ao e-mail que foi aberto.");
-    }
   }
 
   function addLongPending(patient) {
@@ -1199,6 +1143,79 @@
       pendencias: parsed.pendencias,
       condutas: parsed.condutas
     };
+  }
+
+  // ----- Envio por e-mail (evolução .docx e/ou prescrição .xlsx no mesmo e-mail) -----
+  const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
+
+  function evolutionTextFor(patient, date) {
+    const found = patient.evolutions
+      .filter(item => item.date === date)
+      .sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")))[0];
+    return found ? found.text : "";
+  }
+
+  function openEmailDialog({ patient, date, evolutionText = "" }) {
+    const clinics = clinicEmails();
+    const text = evolutionText || evolutionTextFor(patient, date);
+    const hasRx = Boolean(window.Prescricao?.hasPrescription?.(patient.id, date));
+    if (!text && !hasRx) {
+      showToast(`Não há evolução nem prescrição de ${fmtDate(date)} para este leito.`);
+      return;
+    }
+    const last = ["masculina", "feminina", "outro"].includes(state.emailLast) ? state.emailLast : "masculina";
+    const option = (value, label, address) => `
+      <label class="email-choice"><input type="radio" name="dest" value="${value}" ${last === value ? "checked" : ""}>
+        <span><strong>${label}</strong>${address ? `<small>${escapeHTML(address)}</small>` : ""}</span></label>`;
+    showModal(`Enviar por e-mail — leito ${patient.bed}`, `
+      <p class="form-hint">Documentos de ${escapeHTML(fmtDate(date))}. Os arquivos seguem no mesmo e-mail.</p>
+      <fieldset class="email-group"><legend>Destinatário</legend>
+        ${option("masculina", "Clínica Médica Masculina", clinics.masculina)}
+        ${option("feminina", "Clínica Médica Feminina", clinics.feminina)}
+        ${option("outro", "Outro e-mail", "")}
+        <input type="email" name="custom" id="emailCustom" value="${escapeHTML(state.rxEmail || "")}" placeholder="digite o e-mail" autocomplete="off">
+      </fieldset>
+      <fieldset class="email-group"><legend>Anexos</legend>
+        <label class="email-check"><input type="checkbox" name="evo" ${text ? "checked" : "disabled"}> Evolução (.docx)${text ? "" : " — não há evolução nesta data"}</label>
+        <label class="email-check"><input type="checkbox" name="rx" ${hasRx ? "checked" : "disabled"}> Prescrição (.xlsx)${hasRx ? "" : " — não há prescrição nesta data"}</label>
+      </fieldset>
+      <p class="form-hint">O navegador não preenche o destinatário nem anexa direto: o app copia o e-mail escolhido e abre o compartilhamento (Gmail etc.) com os arquivos e o assunto prontos. Cole o e-mail em "Para".</p>`,
+    async data => {
+      const dest = String(data.get("dest") || "masculina");
+      const address = dest === "outro" ? String(data.get("custom") || "").trim() : clinics[dest];
+      if (!validEmail(address)) throw new Error(dest === "outro" ? "Digite um e-mail válido." : "O e-mail desta clínica é inválido. Corrija em Biblioteca e ajustes.");
+      const wantEvo = data.get("evo") === "on" && Boolean(text);
+      const wantRx = data.get("rx") === "on" && hasRx;
+      if (!wantEvo && !wantRx) throw new Error("Selecione ao menos um anexo.");
+      const files = [];
+      if (wantEvo) files.push({ blob: DocxExport.createBlob(docxModel(patient, date, text)), name: docxFileName(patient, date) });
+      if (wantRx) {
+        const built = window.Prescricao.buildFile(patient.id, date);
+        if (built) files.push(built);
+      }
+      if (!files.length) throw new Error("Não foi possível gerar os arquivos.");
+      const names = [wantEvo && "evolução", wantRx && "prescrição"].filter(Boolean).join(" e ");
+      const subject = `${names.charAt(0).toUpperCase()}${names.slice(1)} leito ${patient.bed} - ${fmtDate(date)}`;
+      const body = `Segue em anexo: ${names} do leito ${patient.bed}, de ${fmtDate(date)}.`;
+      state.emailLast = dest;
+      if (dest === "outro") state.rxEmail = address;
+      persist().catch(() => {});
+      closeModal();
+      const probe = files.map(item => new File([item.blob], item.name, { type: item.blob.type }));
+      const nativeShare = Boolean(navigator.canShare && navigator.canShare({ files: probe }));
+      try {
+        await navigator.clipboard.writeText(address);
+        if (nativeShare) showToast(`E-mail copiado (${address}). Cole no campo "Para".`);
+      } catch (_) { /* sem permissão de área de transferência */ }
+      if (nativeShare) {
+        await DocxExport.deliverMany(files, { title: subject, text: body });
+      } else {
+        await DocxExport.deliverMany(files);
+        const list = files.map(item => item.name).join(", ");
+        window.location.href = `mailto:${encodeURIComponent(address)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${body}\n\nAnexe o(s) arquivo(s) baixado(s): ${list}`)}`;
+        showToast("Arquivo(s) baixado(s). Anexe ao e-mail que foi aberto.");
+      }
+    }, "Enviar");
   }
 
   function docxFileName(patient, date) {
@@ -1638,8 +1655,10 @@
           beds: [...new Set(payload.state.beds.map(String))],
           patients: payload.state.patients,
           rxLibrary: Array.isArray(payload.state.rxLibrary) ? payload.state.rxLibrary : undefined,
-          rxEmail: typeof payload.state.rxEmail === "string" ? payload.state.rxEmail : "",
-          evolutionEmail: typeof payload.state.evolutionEmail === "string" ? payload.state.evolutionEmail : ""
+          rxEmail: typeof payload.state.rxEmail === "string" ? payload.state.rxEmail : undefined,
+          emailClinics: payload.state.emailClinics && typeof payload.state.emailClinics === "object" ? payload.state.emailClinics : undefined,
+          emailLast: typeof payload.state.emailLast === "string" ? payload.state.emailLast : undefined,
+          rxSeedVersion: Number.isInteger(payload.state.rxSeedVersion) ? payload.state.rxSeedVersion : undefined
         });
         await persist();
         currentPatientId = null;
@@ -1805,6 +1824,10 @@
       renderHome();
       showScreen("home");
     });
+    $("#emailPatientButton").addEventListener("click", () => {
+      const patient = getPatient(currentPatientId);
+      if (patient) openEmailDialog({ patient, date: localISO() });
+    });
     $("#newEvolutionButton").addEventListener("click", () => {
       const patient = getPatient(currentPatientId);
       if (patient?.status !== "active") {
@@ -1887,7 +1910,8 @@
     get currentPatientId() { return currentPatientId; },
     getPatient, persist, showModal, closeModal, showToast, showScreen, openPatient,
     localISO, fmtDate, toShortDate, toDayMonth, parseISO, uid, dayNumber,
-    latestEvolution, antibioticEntries
+    latestEvolution, antibioticEntries,
+    openEmailDialog, clinicEmails, defaultClinics: DEFAULT_CLINICS
   };
 
   async function init() {
