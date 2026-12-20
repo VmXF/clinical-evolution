@@ -15,15 +15,109 @@
   const VIAS = ["VO", "IV", "SC", "IM", "SL", "TOP", "INAL", "SNE", "RETAL"];
   const INTERVALOS = ["1X/DIA", "12/12H", "8/8H", "6/6H", "4/4H", "SOS", "ATÉ 6/6H", "ATÉ 8/8H", "JEJUM", "PELA MANHÃ", "À NOITE", "DOSE ÚNICA", "CONTÍNUO"];
 
-  // Itens de exemplo tirados do modelo do hospital; edite à vontade em "Biblioteca de itens".
+  // Biblioteca sugerida (doses usuais de adulto em enfermaria; confira sempre antes de assinar e edite à vontade
+  // em "Biblioteca e ajustes"). Itens novos são acrescentados sem apagar nem duplicar o que você já tem.
+  const it = (block, name, dose = "", via = "", interval = "") => ({ block, name, dose, via, interval });
+  const SEED_VERSION = 2;
   const SEED = [
-    { block: "dieta", name: "DIETA ORAL BRANDA", dose: "", via: "", interval: "" },
-    { block: "medicacoes", name: "OMEPRAZOL", dose: "40MG", via: "VO", interval: "JEJUM" },
-    { block: "medicacoes", name: "DIPIRONA, SE DOR OU TAX >=37,5°C", dose: "1G", via: "VO", interval: "ATÉ 6/6H" },
-    { block: "medicacoes", name: "BROMOPRIDA, SE NÁUSEAS OU VÔMITOS", dose: "10MG", via: "VO", interval: "ATÉ 8/8H" },
-    { block: "sos", name: "INSULINA REGULAR - ESQUEMA", dose: "", via: "", interval: "SOS" },
-    { block: "sos", name: "GLICOSE 50%", dose: "4AMP", via: "IV", interval: "SOS" },
-    { block: "cuidados", name: "SINAIS VITAIS", dose: "", via: "", interval: "6/6H" }
+    // Dieta
+    it("dieta", "DIETA ORAL LIVRE"),
+    it("dieta", "DIETA ORAL BRANDA"),
+    it("dieta", "DIETA ORAL PASTOSA"),
+    it("dieta", "DIETA ORAL PASTOSA (DISFAGIA)"),
+    it("dieta", "DIETA ORAL LÍQUIDA"),
+    it("dieta", "DIETA ORAL LÍQUIDA CLARA (HÍDRICA)"),
+    it("dieta", "DIETA ORAL HIPOSSÓDICA"),
+    it("dieta", "DIETA ORAL PARA DIABÉTICO"),
+    it("dieta", "DIETA ORAL HIPOSSÓDICA E PARA DIABÉTICO"),
+    it("dieta", "DIETA ORAL HIPERPROTEICA"),
+    it("dieta", "DIETA ORAL PARA DRC (RESTRIÇÃO DE K E P)"),
+    it("dieta", "DIETA ENTERAL POR SNE"),
+    it("dieta", "DIETA ZERO (JEJUM)"),
+    it("dieta", "DIETA ZERO, EXCETO MEDICAÇÕES VO"),
+    // Medicações
+    it("medicacoes", "OMEPRAZOL", "40MG", "VO", "JEJUM"),
+    it("medicacoes", "OMEPRAZOL", "40MG", "IV", "1X/DIA"),
+    it("medicacoes", "ENOXAPARINA (PROFILAXIA DE TEV)", "40MG", "SC", "1X/DIA"),
+    it("medicacoes", "HEPARINA NÃO FRACIONADA (PROFILAXIA DE TEV)", "5000UI", "SC", "8/8H"),
+    it("medicacoes", "LOSARTANA", "50MG", "VO", "12/12H"),
+    it("medicacoes", "ENALAPRIL", "10MG", "VO", "12/12H"),
+    it("medicacoes", "ANLODIPINO", "5MG", "VO", "1X/DIA"),
+    it("medicacoes", "HIDROCLOROTIAZIDA", "25MG", "VO", "PELA MANHÃ"),
+    it("medicacoes", "CARVEDILOL", "6,25MG", "VO", "12/12H"),
+    it("medicacoes", "METOPROLOL SUCCINATO", "50MG", "VO", "1X/DIA"),
+    it("medicacoes", "ESPIRONOLACTONA", "25MG", "VO", "1X/DIA"),
+    it("medicacoes", "FUROSEMIDA", "40MG", "IV", "12/12H"),
+    it("medicacoes", "FUROSEMIDA", "40MG", "VO", "PELA MANHÃ"),
+    it("medicacoes", "AAS", "100MG", "VO", "1X/DIA"),
+    it("medicacoes", "CLOPIDOGREL", "75MG", "VO", "1X/DIA"),
+    it("medicacoes", "SINVASTATINA", "40MG", "VO", "À NOITE"),
+    it("medicacoes", "ATORVASTATINA", "40MG", "VO", "À NOITE"),
+    it("medicacoes", "METFORMINA", "850MG", "VO", "12/12H"),
+    it("medicacoes", "INSULINA NPH", "", "SC", "12/12H"),
+    it("medicacoes", "LEVOTIROXINA", "50MCG", "VO", "JEJUM"),
+    it("medicacoes", "PREDNISONA", "20MG", "VO", "PELA MANHÃ"),
+    it("medicacoes", "HIDROCORTISONA", "100MG", "IV", "8/8H"),
+    it("medicacoes", "DEXAMETASONA", "4MG", "IV", "1X/DIA"),
+    it("medicacoes", "SULFATO FERROSO", "40MG", "VO", "1X/DIA"),
+    it("medicacoes", "ÁCIDO FÓLICO", "5MG", "VO", "1X/DIA"),
+    it("medicacoes", "TIAMINA", "300MG", "VO", "1X/DIA"),
+    it("medicacoes", "LACTULOSE", "20ML", "VO", "8/8H"),
+    it("medicacoes", "QUETIAPINA", "25MG", "VO", "À NOITE"),
+    it("medicacoes", "SERTRALINA", "50MG", "VO", "1X/DIA"),
+    it("medicacoes", "NEBULIZAÇÃO COM FENOTEROL + IPRATRÓPIO", "10+20 GOTAS", "INAL", "6/6H"),
+    it("medicacoes", "SORO FISIOLÓGICO 0,9%", "1000ML", "IV", "12/12H"),
+    it("medicacoes", "RINGER LACTATO", "1000ML", "IV", "12/12H"),
+    // SOS e esquemas
+    it("sos", "DIPIRONA, SE DOR OU TAX >=37,5°C", "1G", "VO", "ATÉ 6/6H"),
+    it("sos", "DIPIRONA, SE DOR OU TAX >=37,5°C", "1G", "IV", "ATÉ 6/6H"),
+    it("sos", "PARACETAMOL, SE DOR OU TAX >=37,5°C", "750MG", "VO", "ATÉ 6/6H"),
+    it("sos", "BROMOPRIDA, SE NÁUSEAS OU VÔMITOS", "10MG", "VO", "ATÉ 8/8H"),
+    it("sos", "BROMOPRIDA, SE NÁUSEAS OU VÔMITOS", "10MG", "IV", "ATÉ 8/8H"),
+    it("sos", "ONDANSETRONA, SE NÁUSEAS OU VÔMITOS", "4MG", "IV", "ATÉ 8/8H"),
+    it("sos", "METOCLOPRAMIDA, SE NÁUSEAS OU VÔMITOS", "10MG", "IV", "ATÉ 8/8H"),
+    it("sos", "ESCOPOLAMINA (BUSCOPAN), SE CÓLICA OU DOR ABDOMINAL", "20MG", "IV", "ATÉ 8/8H"),
+    it("sos", "TRAMADOL, SE DOR INTENSA", "50MG", "VO", "ATÉ 6/6H"),
+    it("sos", "MORFINA, SE DOR INTENSA", "2MG", "IV", "ATÉ 4/4H"),
+    it("sos", "SIMETICONA, SE DESCONFORTO ABDOMINAL", "75MG", "VO", "ATÉ 8/8H"),
+    it("sos", "BISACODIL, SE CONSTIPAÇÃO", "10MG", "VO", "ATÉ 1X/DIA"),
+    it("sos", "ENEMA GLICERINADO, SE SEM EVACUAR HÁ 48H", "500ML", "RETAL", "SOS"),
+    it("sos", "HIDROXIZINA, SE PRURIDO", "25MG", "VO", "ATÉ 8/8H"),
+    it("sos", "HALOPERIDOL, SE AGITAÇÃO PSICOMOTORA", "2,5MG", "IM", "ATÉ 8/8H"),
+    it("sos", "DIAZEPAM, SE CRISE CONVULSIVA", "10MG", "IV", "SOS"),
+    it("sos", "SALBUTAMOL SPRAY, SE DISPNEIA OU BRONCOESPASMO", "4 JATOS", "INAL", "ATÉ 6/6H"),
+    it("sos", "CAPTOPRIL, SE PAS >=180 OU PAD >=110 SINTOMÁTICA", "25MG", "VO", "SOS"),
+    it("sos", "INSULINA REGULAR - ESQUEMA", "", "", "SOS"),
+    it("sos", "GLICOSE 50%", "4AMP", "IV", "SOS"),
+    // Cuidados e sinais vitais
+    it("cuidados", "SINAIS VITAIS", "", "", "6/6H"),
+    it("cuidados", "SINAIS VITAIS", "", "", "4/4H"),
+    it("cuidados", "GLICEMIA CAPILAR (HGT)", "", "", "6/6H"),
+    it("cuidados", "GLICEMIA CAPILAR (HGT) ANTES DAS REFEIÇÕES E AO DEITAR", "", "", "4X/DIA"),
+    it("cuidados", "CABECEIRA ELEVADA 30-45°"),
+    it("cuidados", "MUDANÇA DE DECÚBITO", "", "", "2/2H"),
+    it("cuidados", "PREVENÇÃO DE LESÃO POR PRESSÃO"),
+    it("cuidados", "PREVENÇÃO DE QUEDAS"),
+    it("cuidados", "BALANÇO HÍDRICO"),
+    it("cuidados", "CONTROLE DE DIURESE"),
+    it("cuidados", "PESO DIÁRIO", "", "", "PELA MANHÃ"),
+    it("cuidados", "RESTRIÇÃO HÍDRICA 1000ML/DIA"),
+    it("cuidados", "OXIGENOTERAPIA SE SpO2 <92%", "", "", "SOS"),
+    it("cuidados", "FISIOTERAPIA MOTORA E RESPIRATÓRIA", "", "", "1X/DIA"),
+    it("cuidados", "AVALIAR DOR", "", "", "6/6H"),
+    it("cuidados", "CUIDADOS COM ACESSO VENOSO / CVC"),
+    it("cuidados", "CUIDADOS COM SONDA VESICAL DE DEMORA"),
+    it("cuidados", "PRECAUÇÃO DE CONTATO"),
+    it("cuidados", "PRECAUÇÃO PARA GOTÍCULAS"),
+    it("cuidados", "PRECAUÇÃO PARA AEROSSÓIS"),
+    it("cuidados", "DEAMBULAR COM AUXÍLIO"),
+    it("cuidados", "REPOUSO RELATIVO NO LEITO"),
+    it("cuidados", "AVISAR PLANTONISTA SE INTERCORRÊNCIAS")
+  ];
+  // Itens do seed antigo (v1) que ficavam em Medicações e agora pertencem a SOS.
+  const OLD_SOS_IN_MEDS = [
+    { name: "DIPIRONA, SE DOR OU TAX >=37,5°C", dose: "1G", via: "VO", interval: "ATÉ 6/6H" },
+    { name: "BROMOPRIDA, SE NÁUSEAS OU VÔMITOS", dose: "10MG", via: "VO", interval: "ATÉ 8/8H" }
   ];
 
   const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
@@ -39,10 +133,27 @@
   const patient = () => bridge().getPatient(patientId);
 
   /* ----- Biblioteca ----- */
+  const seedKey = item => [item.block, up(item.name), up(item.via)].join("|");
+
+  // Cria a biblioteca na primeira vez e, nas versões novas, acrescenta só o que falta (sem tocar no que você editou).
   function ensureLibrary() {
     const app = bridge();
-    if (Array.isArray(app.state.rxLibrary)) return false;
-    app.state.rxLibrary = SEED.map(item => ({ id: app.uid(), ...item }));
+    if (!Array.isArray(app.state.rxLibrary)) {
+      app.state.rxLibrary = SEED.map(item => ({ id: app.uid(), ...item }));
+      app.state.rxSeedVersion = SEED_VERSION;
+      return true;
+    }
+    if ((app.state.rxSeedVersion || 1) >= SEED_VERSION) return false;
+    const library = app.state.rxLibrary;
+    library.forEach(entry => {
+      const old = OLD_SOS_IN_MEDS.find(o => entry.block === "medicacoes" && up(entry.name) === o.name && up(entry.dose) === o.dose && up(entry.via) === o.via && up(entry.interval) === o.interval);
+      if (old) entry.block = "sos";
+    });
+    const keys = new Set(library.map(seedKey));
+    SEED.forEach(item => {
+      if (!keys.has(seedKey(item))) library.push({ id: app.uid(), ...item });
+    });
+    app.state.rxSeedVersion = SEED_VERSION;
     return true;
   }
 
@@ -114,11 +225,11 @@
 
   /* ----- Antibióticos cadastrados ----- */
   const atbLabel = entry => `D${entry.day} (D${entry.base} ${bridge().toShortDate(entry.start)})`;
-  const atbEntries = () => bridge().antibioticEntries(patient(), draft.date);
+  const atbEntries = (p = patient(), date = draft.date) => bridge().antibioticEntries(p, date);
 
-  function displayName(item) {
+  function displayName(item, p = patient(), date = draft.date) {
     if (!item.atbId) return item.name;
-    const entry = atbEntries().find(candidate => candidate.id === item.atbId);
+    const entry = atbEntries(p, date).find(candidate => candidate.id === item.atbId);
     return entry ? `${item.name} — ${atbLabel(entry)}` : item.name;
   }
 
@@ -441,23 +552,25 @@
       if (!entries.length) return "";
       return `<p class="rx-pick-group">${escapeHTML(block.title)}</p>` + entries.map(entry => `
         <div class="rx-lib-row">
-          <div><strong>${escapeHTML(entry.name)}</strong><small>${escapeHTML(detailText(entry) || "sem dose / via / intervalo")}</small></div>
+          <div><strong>${escapeHTML(entry.name)}</strong>${detailText(entry) ? `<small>${escapeHTML(detailText(entry))}</small>` : ""}</div>
           <button type="button" class="small secondary" data-lib-edit="${escapeHTML(entry.id)}">Editar</button>
         </div>`).join("");
     }).join("");
     bridge().showModal("Biblioteca e ajustes", `
-      <fieldset><legend>E-mail da clínica <small class="muted">(para o botão "Enviar por e-mail")</small></legend>
-        <label class="check-row"><input type="radio" name="clinicEmail" value="enfermariacmmasculina@gmail.com"${bridge().state.rxEmail === "enfermariacmmasculina@gmail.com" ? " checked" : ""}> Clínica Médica Masculina <small class="muted">(enfermariacmmasculina@gmail.com)</small></label>
-        <label class="check-row"><input type="radio" name="clinicEmail" value="clinicafemininahac@gmail.com"${bridge().state.rxEmail === "clinicafemininahac@gmail.com" ? " checked" : ""}> Clínica Médica Feminina <small class="muted">(clinicafemininahac@gmail.com)</small></label>
-        <label class="check-row"><input type="radio" name="clinicEmail" value="alternate"${!["enfermariacmmasculina@gmail.com","clinicafemininahac@gmail.com"].includes(bridge().state.rxEmail) && bridge().state.rxEmail ? " checked" : ""}> Outro e-mail
-          <input type="email" name="altClinicEmail" value="${bridge().state.rxEmail && !["enfermariacmmasculina@gmail.com","clinicafemininahac@gmail.com"].includes(bridge().state.rxEmail) ? escapeHTML(bridge().state.rxEmail) : ""}" autocomplete="off" placeholder="email@exemplo.com">
-        </label>
-      </fieldset>
+      <label>E-mail da Clínica Médica Masculina
+        <input type="email" name="emailMasc" value="${escapeHTML(bridge().clinicEmails().masculina)}" autocomplete="off">
+      </label>
+      <label>E-mail da Clínica Médica Feminina
+        <input type="email" name="emailFem" value="${escapeHTML(bridge().clinicEmails().feminina)}" autocomplete="off">
+      </label>
+      <p class="form-hint">Usados em "Enviar por e-mail". Há ainda a opção "Outro e-mail" para digitar na hora.</p>
       <div class="rx-lib-head"><strong>Itens da biblioteca</strong><button type="button" class="small secondary" id="rxLibNew">+ Novo item</button></div>
       <div class="rx-lib-scroll">${grouped || `<p class="muted-empty">A biblioteca está vazia.</p>`}</div>`, async data => {
-      const choice = String(data.get("clinicEmail") || "").trim();
-      if (choice === "alternate") bridge().state.rxEmail = String(data.get("altClinicEmail") || "").trim();
-      else bridge().state.rxEmail = choice;
+      const defaults = bridge().defaultClinics;
+      bridge().state.emailClinics = {
+        masculina: String(data.get("emailMasc") || "").trim() || defaults.masculina,
+        feminina: String(data.get("emailFem") || "").trim() || defaults.feminina
+      };
       await bridge().persist();
       bridge().closeModal();
       bridge().showToast("Ajustes salvos.");
@@ -468,29 +581,42 @@
       if (edit) openLibraryEditor(library.find(entry => entry.id === edit.dataset.libEdit));
     });
     $("#rxLibNew").addEventListener("click", () => openLibraryEditor(null));
-    $("#rxClinicEmail").addEventListener("change", async event => {
-      bridge().state.rxEmail = event.target.value.trim();
-      await bridge().persist();
-    });
   }
 
   /* ----- Exportação e envio ----- */
+  function createBlobFor(p, rx) {
+    const info = p.sheetInfo || {};
+    const items = rx.items.map(item => ({ block: item.block, name: displayName(item, p, rx.date), dose: item.dose, via: item.via, interval: item.interval }));
+    return window.XlsxExport.createPrescriptionBlob({
+      setor: rx.setor, date: rx.date, nome: info.nome, idade: info.idade, pront: info.pront,
+      leito: p.bed, alergia: rx.alergia, items
+    });
+  }
+
+  const fileNameFor = (p, rx) => `${p.bed} - ${p.label || "Paciente"} - prescrição - ${rx.date}.xlsx`;
+
+  // Usado pelo envio combinado por e-mail (gerenciado em manager.js): só prescrições já salvas.
+  function hasPrescription(id, date) {
+    const p = bridge().getPatient(id);
+    return Boolean(p && findRx(p, date) && findRx(p, date).items.length);
+  }
+  function buildFile(id, date) {
+    const p = bridge().getPatient(id);
+    const rx = p && findRx(p, date);
+    return rx ? { blob: createBlobFor(p, rx), name: fileNameFor(p, rx) } : null;
+  }
+
   async function prepareExport() {
     const p = patient();
     const { suggestions, warnings } = atbIssues();
     if ((suggestions.length || warnings.length) &&
       !confirm("Há antibiótico em uso sem item na prescrição, ou item de antibiótico já encerrado. Continuar mesmo assim?")) return null;
     await commit();
-    const info = p.sheetInfo || {};
-    const items = draft.items.map(item => ({ block: item.block, name: displayName(item), dose: item.dose, via: item.via, interval: item.interval }));
-    const blob = window.XlsxExport.createPrescriptionBlob({
-      setor: draft.setor, date: draft.date, nome: info.nome, idade: info.idade, pront: info.pront,
-      leito: p.bed, alergia: draft.alergia, items
-    });
+    const blob = createBlobFor(p, draft);
     const dateLabel = bridge().fmtDate(draft.date);
     return {
       blob,
-      name: `${p.bed} - ${p.label || "Paciente"} - prescrição - ${draft.date}.xlsx`,
+      name: fileNameFor(p, draft),
       subject: `Prescrição leito ${p.bed} - ${dateLabel}${draft.setor ? ` (${draft.setor})` : ""}`,
       body: `Segue em anexo a prescrição do leito ${p.bed} de ${dateLabel} (arquivo .xlsx).`
     };
@@ -504,33 +630,15 @@
     render();
   }
 
-  const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-
-  // O navegador não consegue preencher o destinatário nem anexar arquivo via mailto:. Por isso abre o
-  // compartilhamento do sistema (Gmail etc.) com arquivo, assunto e texto prontos e copia o e-mail da clínica.
+  // Envio por e-mail: o diálogo (destinatário, anexos evolução + prescrição) fica em manager.js.
   async function sendByEmail() {
-    const prepared = await prepareExport();
-    if (!prepared) return;
-    const email = String(bridge().state.rxEmail || "").trim();
-    const probe = new File([prepared.blob], prepared.name, { type: prepared.blob.type });
-    const canShareFiles = Boolean(navigator.canShare && navigator.canShare({ files: [probe] }));
-
-    if (canShareFiles) {
-      if (validEmail(email)) {
-        try {
-          await navigator.clipboard.writeText(email);
-          bridge().showToast(`E-mail da clínica copiado (${email}). Cole no campo "Para".`);
-        } catch (_) { /* sem permissão de área de transferência */ }
-      }
-      await window.DocxExport.deliver(prepared.blob, prepared.name, { title: prepared.subject, text: prepared.body });
-    } else {
-      await window.DocxExport.deliver(prepared.blob, prepared.name);
-      const to = validEmail(email) ? email : "";
-      const body = `${prepared.body}\n\nAnexe o arquivo baixado: ${prepared.name}`;
-      window.location.href = `mailto:${to}?subject=${encodeURIComponent(prepared.subject)}&body=${encodeURIComponent(body)}`;
-      bridge().showToast("Arquivo baixado. Anexe-o ao e-mail que foi aberto.");
-    }
+    const p = patient();
+    const { suggestions, warnings } = atbIssues();
+    if ((suggestions.length || warnings.length) &&
+      !confirm("Há antibiótico em uso sem item na prescrição, ou item de antibiótico já encerrado. Continuar mesmo assim?")) return;
+    await commit();
     render();
+    bridge().openEmailDialog({ patient: p, date: draft.date });
   }
 
   /* ----- Entrada e eventos ----- */
@@ -619,7 +727,7 @@
     });
   }
 
-  window.Prescricao = { open, onPatientRendered };
+  window.Prescricao = { open, onPatientRendered, hasPrescription, buildFile };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
   else bind();
 })();
