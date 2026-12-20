@@ -19,6 +19,14 @@
   const $ = selector => document.querySelector(selector);
   let db;
   let state = { beds: [...DEFAULT_BEDS], patients: [] };
+  const EVOLUTION_EMAILS = [
+    "enfermariacmmasculina@gmail.com",
+    "clinicafemininahac@gmail.com"
+  ];
+  const PRESCRIPTION_EMAILS = [
+    "enfermariacmmasculina@gmail.com",
+    "clinicafemininahac@gmail.com"
+  ];
   let currentPatientId = null;
   let modalCleanup = null;
   let externalBackupHandle = null;
@@ -171,7 +179,10 @@
     return {
       ...savedState,
       beds: Array.isArray(savedState.beds) ? savedState.beds.map(String) : [...DEFAULT_BEDS],
-      patients: Array.isArray(savedState.patients) ? savedState.patients.map(normalizePatient) : []
+      patients: Array.isArray(savedState.patients) ? savedState.patients.map(normalizePatient) : [],
+      rxLibrary: Array.isArray(savedState.rxLibrary) ? savedState.rxLibrary : undefined,
+      rxEmail: typeof savedState.rxEmail === "string" ? savedState.rxEmail : "",
+      evolutionEmail: typeof savedState.evolutionEmail === "string" ? savedState.evolutionEmail : ""
     };
   }
 
@@ -924,7 +935,7 @@
       <p class="form-hint">A alteração da seção CONDUTA também atualiza os registros diários que foram gerados por esta evolução. Condutas adicionadas diretamente no painel permanecem independentes.</p>
       <div class="modal-tools">
         <button type="button" class="small secondary" id="copyEvolutionButton">Copiar texto</button>
-        <button type="button" class="small secondary" id="exportEvolutionButton">Exportar .docx</button>
+        <button type="button" class="small secondary" id="sendEvolutionEmailButton">Enviar por e-mail</button>
       </div>
       <button type="button" class="text-danger" id="deleteEvolutionButton">Excluir esta evolução</button>`, async data => {
       const date = data.get("date");
@@ -945,16 +956,16 @@
     document.querySelector("#copyEvolutionButton")?.addEventListener("click", async () => {
       showToast(await copyText(editor.value.trim()) ? "Texto copiado." : "Não foi possível copiar.");
     });
-    document.querySelector("#exportEvolutionButton")?.addEventListener("click", async () => {
+    document.querySelector("#sendEvolutionEmailButton")?.addEventListener("click", async () => {
       const date = editor.form.elements.date.value;
       const text = editor.value.trim();
       if (!parseISO(date) || !text) {
-        showToast("Informe a data e o texto antes de exportar.");
+        showToast("Informe a data e o texto antes de enviar.");
         return;
       }
       try {
         const blob = DocxExport.createBlob(docxModel(patient, date, text));
-        await DocxExport.deliver(blob, docxFileName(patient, date));
+        await sendEvolutionByEmail(blob, docxFileName(patient, date), patient, date);
       } catch (error) {
         showToast("Não foi possível gerar o .docx.");
       }
@@ -968,6 +979,71 @@
       renderPatient(patient);
       showToast("Evolução excluída.");
     });
+  }
+
+  async function sendEvolutionByEmail(blob, fileName, patient, date, text) {
+    const valid = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+    const saved = state.evolutionEmail || "";
+    const options = [
+      { id: "default-cm", label: "Clínica Médica Masculina", email: EVOLUTION_EMAILS[0] },
+      { id: "default-cf", label: "Clínica Médica Feminina", email: EVOLUTION_EMAILS[1] },
+      { id: "alternate", label: "Outro e-mail", email: "" }
+    ];
+
+    if (saved) {
+      const found = options.find(o => o.email && valid(o.email) && o.email.toLowerCase() === saved.toLowerCase());
+      if (found) return await deliverEvolutionEmail(blob, fileName, found.email, patient, date);
+    }
+
+    const listItems = options.map(option => {
+      const checked = option.email ? `value="${escapeHTML(option.id)}"` : `value="${escapeHTML(option.id)}"`;
+      return `<label class="check-row"><input type="radio" name="emailChoice" value="${escapeHTML(option.id)}"${option.id === "alternate" ? "" : " checked"}> ${escapeHTML(option.label)}${option.email ? ` <small class="muted">(${escapeHTML(option.email)})</small>` : ""}</label>`;
+    }).join("");
+    showModal("Enviar evolução por e-mail", `
+      <p class="form-hint">Escolha o destinatário e clique em Enviar. O app abrirá o compartilhamento do sistema com o arquivo em anexo.</p>
+      <fieldset><legend>Destinatário</legend>${listItems}</fieldset>
+      <label>E-mail alternativo <small class="muted">(se escolheu "Outro e-mail")</small>
+        <input type="email" name="altEmail" id="altEmailInput" value="" autocomplete="off" placeholder="email@exemplo.com">
+      </label>
+    `, async data => {
+      const choice = String(data.get("emailChoice") || "default-cm");
+      let target = "";
+      if (choice === "alternate") target = String(data.get("altEmail") || "").trim();
+      else target = options.find(o => o.id === choice)?.email || "";
+      if (!valid(target)) throw new Error("Informe um e-mail válido.");
+      state.evolutionEmail = target;
+      await persist();
+      await deliverEvolutionEmail(blob, fileName, target, patient, date);
+    }, "Enviar");
+    const radio = document.querySelector("#altEmailInput");
+    const refreshAlt = () => {
+      const choice = document.querySelector('input[name="emailChoice"]:checked')?.value || "";
+      radio.hidden = choice !== "alternate";
+    };
+    document.querySelectorAll('input[name="emailChoice"]').forEach(r => r.addEventListener("change", refreshAlt));
+    refreshAlt();
+  }
+
+  async function deliverEvolutionEmail(blob, fileName, to, patient, date) {
+    const dateLabel = fmtDate(date);
+    const subject = `Evolução leito ${patient.bed || ""} - ${dateLabel}`;
+    const body = `Segue em anexo a evolução do leito ${patient.bed || ""} de ${dateLabel} (arquivo .docx).`;
+    const docxMime = window.DocxExport?.mime || "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    const file = new File([blob], fileName, { type: blob.type || docxMime });
+    const canShareFiles = Boolean(navigator.canShare && navigator.canShare({ files: [file] }));
+    if (canShareFiles) {
+      try {
+        await navigator.clipboard.writeText(to);
+        showToast(`E-mail copiado (${to}). Cole no campo "Para".`);
+      } catch (_) { /* sem clipboard */ }
+      const result = await DocxExport.deliver(blob, fileName, { title: subject, text: body });
+      showToast(result === "shared" ? "Evolução enviada ao compartilhamento." : result === "downloaded" ? "Evolução baixada (.docx)." : "Evolução salva no app.");
+    } else {
+      const result = await DocxExport.deliver(blob, fileName);
+      const mailto = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body + "\n\nAnexe o arquivo baixado: " + fileName)}`;
+      window.location.href = mailto;
+      showToast("Arquivo baixado. Anexe-o ao e-mail que foi aberto.");
+    }
   }
 
   function addLongPending(patient) {
@@ -1562,7 +1638,8 @@
           beds: [...new Set(payload.state.beds.map(String))],
           patients: payload.state.patients,
           rxLibrary: Array.isArray(payload.state.rxLibrary) ? payload.state.rxLibrary : undefined,
-          rxEmail: typeof payload.state.rxEmail === "string" ? payload.state.rxEmail : undefined
+          rxEmail: typeof payload.state.rxEmail === "string" ? payload.state.rxEmail : "",
+          evolutionEmail: typeof payload.state.evolutionEmail === "string" ? payload.state.evolutionEmail : ""
         });
         await persist();
         currentPatientId = null;
