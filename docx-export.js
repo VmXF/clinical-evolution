@@ -213,7 +213,7 @@
     return (c ^ 0xFFFFFFFF) >>> 0;
   }
 
-  function zipFiles(files) {
+  function zipFiles(files, mime = DOCX_MIME) {
     const encoder = new TextEncoder();
     const now = new Date();
     const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
@@ -264,7 +264,7 @@
     end.setUint32(12, centralSize, true);
     end.setUint32(16, offset, true);
 
-    return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], { type: DOCX_MIME });
+    return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], { type: mime });
   }
 
   function base64ToBytes(base64) {
@@ -321,7 +321,7 @@
   // Abre o compartilhamento do sistema (Drive, Docs, e-mail…); sem suporte, baixa o arquivo.
   async function deliver(blob, fileName) {
     const name = safeFileName(fileName);
-    const file = new File([blob], name, { type: DOCX_MIME });
+    const file = new File([blob], name, { type: blob.type || DOCX_MIME });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: name });
@@ -341,5 +341,5 @@
     return "downloaded";
   }
 
-  window.DocxExport = { createBlob, deliver, config: DOCX_CONFIG };
+  window.DocxExport = { createBlob, deliver, zip: zipFiles, config: DOCX_CONFIG };
 })();
