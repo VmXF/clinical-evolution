@@ -30,7 +30,7 @@ Abra a aplicação instalada, desligue a conexão do dispositivo, reabra-a e ger
 - A data de internação permanece no cadastro do paciente e é usada para calcular o DIH; não é repetida no formulário de evolução.
 - Os registros ficam no IndexedDB do navegador neste dispositivo. Exporte backups JSON regularmente. A restauração substitui os dados locais atuais.
 
-O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui ícones PNG 192×192 e 512×512, manifesto com escopo e Service Worker versão 22. O Service Worker atualiza os arquivos pela rede quando disponível e usa o cache apenas como fallback offline. A inicialização da interface não aguarda a verificação de backup externo ou a proteção persistente do armazenamento. O armazenamento local não é sincronizado nem criptografado automaticamente.
+O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui ícones PNG 192×192 e 512×512, manifesto com escopo e Service Worker versão 23. O Service Worker atualiza os arquivos pela rede quando disponível e usa o cache apenas como fallback offline. A inicialização da interface não aguarda a verificação de backup externo ou a proteção persistente do armazenamento. O armazenamento local não é sincronizado nem criptografado automaticamente.
 
 
 ## Fluxo de visita (novidades)
@@ -59,3 +59,14 @@ O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui 
 - **Dia de invasões:** escreva `(D0 dd/mm/aa)` no campo de invasões e o app calcula o dia a cada evolução (`CVC VJID D41 (D0 04/11/26)`), sempre com o D0 entre parênteses. Isso vale para o texto, a ficha e o .docx.
 - **Antibióticos:** o dia do início conta como **D0** (`Ceftriaxona D3 (D0 11/12/26)`). Para dose única, o dia do início conta como **D1** (`(D1 11/12/26)`); marque ao adicionar o ATB ou depois, no botão "Marcar dose única/contínua".
 - **Ficha do paciente:** na tela do leito, um resumo só de leitura montado da última evolução e do cadastro (Dx, alergias, HPP, medicações, invasões e ATB com dia, pareceres, laboratoriais, imagens, pendências e última conduta). Não guarda cópia dos dados: lê o que está na evolução.
+
+## Prescrição (módulo separado)
+
+- **Onde:** botão **Prescrição** na tela do leito. O módulo fica em `prescricao.js` (tela e lógica) e `xlsx-export.js` (planilha), isolado da evolução; só usa uma ponte mínima (`window.AppBridge`). Os dados entram como acréscimo no cadastro do paciente (`prescriptions`, `sheetInfo`) e na biblioteca (`rxLibrary`), e vão no backup normal.
+- **Uma prescrição por paciente e por data.** Ao abrir um dia novo, ela já vem copiada da anterior, com selos *mantido*, *alterado* e *novo*; o que não foi mantido aparece em "Não mantidos da prescrição de dd/mm", com botão **Restaurar**. Nada é gravado só por abrir a tela.
+- **Blocos** (como no modelo do hospital): Dieta, Medicações, SOS e esquemas, Cuidados e sinais vitais. Cada item tem medicação, dose, via e intervalo; toque para editar, subir/descer ou remover.
+- **Biblioteca de itens:** busca ao adicionar e preenchimento automático de dose, via e intervalo. Vem com exemplos tirados do modelo do hospital e é editável em **Biblioteca de itens**.
+- **Antibióticos cadastrados:** os que estão em uso e ainda sem item aparecem como aviso para adicionar; no item, o nome sai com o dia e o D0 (`CEFTRIAXONA — D2 (D0 18/12/26)`). Se o antibiótico for encerrado, o item fica sinalizado.
+- **Alergia** vem da última evolução. **Nome, idade e prontuário** são opcionais, ficam só neste aparelho e saem em branco se não preenchidos.
+- **Exportar .xlsx:** gera a folha A4 paisagem no modelo do hospital (logo, cabeçalho, seis colunas de horário, assinaturas) e abre o compartilhamento do Android (Drive etc.) ou baixa o arquivo. Se houver antibiótico sem item ou item de antibiótico encerrado, o app pergunta antes de exportar.
+- O setor padrão (`CMF`) está em `SETOR_PADRAO`, no início de `prescricao.js`. O app é apoio à digitação: a prescrição deve ser conferida antes de assinar.
