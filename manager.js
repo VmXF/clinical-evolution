@@ -112,6 +112,7 @@
       .map(item => {
         const ended = item.status !== "active" && item.endDate === date;
         return {
+          id: item.id,
           name: item.name,
           day: antibioticDay(item, date),
           base: antibioticBase(item),
@@ -160,7 +161,9 @@
       evolutions: Array.isArray(patient.evolutions) ? patient.evolutions : [],
       pendings: Array.isArray(patient.pendings) ? patient.pendings : [],
       condutas: Array.isArray(patient.condutas) ? patient.condutas : [],
-      antibiotics: Array.isArray(patient.antibiotics) ? patient.antibiotics : []
+      antibiotics: Array.isArray(patient.antibiotics) ? patient.antibiotics : [],
+      prescriptions: Array.isArray(patient.prescriptions) ? patient.prescriptions : [],
+      sheetInfo: patient.sheetInfo && typeof patient.sheetInfo === "object" ? patient.sheetInfo : {}
     };
   }
 
@@ -518,6 +521,8 @@
     $("#managerHome").hidden = screen !== "home";
     $("#patientScreen").hidden = screen !== "patient";
     $("#generatorScreen").hidden = screen !== "generator";
+    const prescriptionScreen = $("#prescriptionScreen");
+    if (prescriptionScreen) prescriptionScreen.hidden = screen !== "prescription";
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
@@ -685,6 +690,7 @@
     $("#patientStatus").textContent = patient.status === "archived" ? `Alta em ${fmtDate(patient.dischargedAt)}` : "Internado";
     renderAntibiotics(patient);
     renderPatientSheet(patient);
+    window.Prescricao?.onPatientRendered?.(patient);
     const evolvedToday = evolvedOn(patient, localISO());
     $("#newEvolutionButton").textContent = evolvedToday ? "Editar evolução de hoje" : newEvolutionLabel;
     $("#dischargeButton").hidden = patient.status === "archived";
@@ -1552,7 +1558,11 @@
         const validPatients = payload.state.patients.every(patient => patient.id && patient.bed && parseISO(patient.admissionDate) && Array.isArray(patient.evolutions) && Array.isArray(patient.pendings));
         if (!validPatients) throw new Error("O backup contém registros incompletos ou inválidos.");
         if (!confirm("A restauração substituirá os dados atualmente salvos neste dispositivo. Faça um backup antes de continuar. Deseja prosseguir?")) return;
-        state = normalizeState({ beds: [...new Set(payload.state.beds.map(String))], patients: payload.state.patients });
+        state = normalizeState({
+          beds: [...new Set(payload.state.beds.map(String))],
+          patients: payload.state.patients,
+          rxLibrary: Array.isArray(payload.state.rxLibrary) ? payload.state.rxLibrary : undefined
+        });
         await persist();
         currentPatientId = null;
         renderHome();
@@ -1792,6 +1802,15 @@
     $("#restoreButton").addEventListener("click", () => $("#restoreInput").click());
     $("#restoreInput").addEventListener("change", event => restore(event.target.files?.[0]));
   }
+
+  // Ponte mínima para módulos independentes (prescrição), sem expor o restante do estado interno.
+  window.AppBridge = {
+    get state() { return state; },
+    get currentPatientId() { return currentPatientId; },
+    getPatient, persist, showModal, closeModal, showToast, showScreen, openPatient,
+    localISO, fmtDate, toShortDate, toDayMonth, parseISO, uid, dayNumber,
+    latestEvolution, antibioticEntries
+  };
 
   async function init() {
     try {
