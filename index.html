@@ -106,6 +106,7 @@
             <button id="dischargeButton" class="secondary" type="button">Registrar alta</button>
             <button id="reactivateButton" class="secondary" type="button" hidden>Reativar paciente</button>
             <button id="newEvolutionButton" class="primary" type="button">+ Nova evolução</button>
+            <button id="openPrescriptionButton" class="secondary" type="button">Prescrição</button>
           </div>
         </div>
 
@@ -172,6 +173,52 @@
             <div id="patientPendingList"></div>
           </div>
         </details>
+      </div>
+
+      <div id="prescriptionScreen" hidden>
+        <div class="generator-nav">
+          <button id="rxBackButton" class="secondary small" type="button">‹ Voltar</button>
+          <span id="rxContext" class="generator-context"></span>
+        </div>
+
+        <aside class="privacy-note"><strong>Apoio à digitação:</strong> confira todos os itens antes de assinar. Os dados ficam só neste aparelho.</aside>
+
+        <section class="rx-header-card">
+          <h2>Cabeçalho da folha</h2>
+          <div class="grid two">
+            <label>Data
+              <input type="date" id="rxDate">
+            </label>
+            <label>Setor
+              <input id="rxSetor" autocomplete="off">
+            </label>
+            <label>Alergia
+              <input id="rxAlergia" autocomplete="off" placeholder="Ex.: NEGA, ou descrever">
+            </label>
+          </div>
+          <details class="rx-ident">
+            <summary>Identificação da folha <small>(opcional · só neste aparelho)</small></summary>
+            <div class="grid two">
+              <label>Nome<input id="rxNome" autocomplete="off"></label>
+              <label>Idade<input id="rxIdade" autocomplete="off" inputmode="numeric"></label>
+              <label>Prontuário<input id="rxPront" autocomplete="off"></label>
+            </div>
+            <p class="hint">Campos vazios saem em branco na folha, para preencher à mão ou no Excel. O restante do app não usa esses dados.</p>
+          </details>
+        </section>
+
+        <div id="rxAlerts"></div>
+        <div id="rxBlocks"></div>
+
+        <section id="rxSuspendedCard" class="rx-suspended" hidden>
+          <h2 id="rxSuspendedTitle">Suspensos</h2>
+          <div id="rxSuspended"></div>
+        </section>
+
+        <div class="actions">
+          <button id="rxExportButton" class="primary" type="button">Exportar .xlsx</button>
+          <button id="rxLibraryButton" class="secondary" type="button">Biblioteca de itens</button>
+        </div>
       </div>
 
       <div id="generatorScreen" hidden>
@@ -372,6 +419,8 @@
 
     <script src="app.js"></script>
     <script src="docx-export.js"></script>
+    <script src="xlsx-export.js"></script>
     <script src="manager.js"></script>
+    <script src="prescricao.js"></script>
   </body>
 </html>
