@@ -341,5 +341,5 @@
     return "downloaded";
   }
 
-  window.DocxExport = { createBlob, deliver, zip: zipFiles, config: DOCX_CONFIG };
+  window.DocxExport = { createBlob, deliver, zip: zipFiles, mime: DOCX_MIME, config: DOCX_CONFIG };
 })();
