@@ -30,7 +30,7 @@ Abra a aplicação instalada, desligue a conexão do dispositivo, reabra-a e ger
 - A data de internação permanece no cadastro do paciente e é usada para calcular o DIH; não é repetida no formulário de evolução.
 - Os registros ficam no IndexedDB do navegador neste dispositivo. Exporte backups JSON regularmente. A restauração substitui os dados locais atuais.
 
-O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui ícones PNG 192×192 e 512×512, manifesto com escopo e Service Worker versão 23. O Service Worker atualiza os arquivos pela rede quando disponível e usa o cache apenas como fallback offline. A inicialização da interface não aguarda a verificação de backup externo ou a proteção persistente do armazenamento. O armazenamento local não é sincronizado nem criptografado automaticamente.
+O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui ícones PNG 192×192 e 512×512, manifesto com escopo e Service Worker versão 24. O Service Worker atualiza os arquivos pela rede quando disponível e usa o cache apenas como fallback offline. A inicialização da interface não aguarda a verificação de backup externo ou a proteção persistente do armazenamento. O armazenamento local não é sincronizado nem criptografado automaticamente.
 
 
 ## Fluxo de visita (novidades)
@@ -70,3 +70,6 @@ O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui 
 - **Alergia** vem da última evolução. **Nome, idade e prontuário** são opcionais, ficam só neste aparelho e saem em branco se não preenchidos.
 - **Exportar .xlsx:** gera a folha A4 paisagem no modelo do hospital (logo, cabeçalho, seis colunas de horário, assinaturas) e abre o compartilhamento do Android (Drive etc.) ou baixa o arquivo. Se houver antibiótico sem item ou item de antibiótico encerrado, o app pergunta antes de exportar.
 - O setor padrão (`CMF`) está em `SETOR_PADRAO`, no início de `prescricao.js`. O app é apoio à digitação: a prescrição deve ser conferida antes de assinar.
+- **Arrastar itens:** segure o ícone ⠿ de um item e arraste para reordenar ou para outro bloco (por exemplo, de Medicações para SOS); soltar sobre o cabeçalho de um bloco coloca o item no fim dele. A mudança é salva na hora e o item aparece como "alterado" em relação ao dia anterior. No toque, o ícone mantém o arrasto separado da rolagem; o bloco também pode ser trocado ao editar o item.
+- **Adicionar item mais limpo:** o modal abre com a busca na biblioteca (itens do bloco primeiro, os já prescritos sinalizados); tocar num item o adiciona direto. "Item livre (digitar)" fica recolhido. A tela só marca *novo* e *alterado*; o resumo no topo conta o resto (ex.: `8 itens · 7 mantido(s) · 1 novo(s)`).
+- **Enviar por e-mail:** abre o compartilhamento do sistema (Gmail etc.) com o .xlsx anexado, assunto (`Prescrição leito 613 - 20/12/2026 (CMF)`) e texto prontos, e copia o e-mail da clínica (definido em **Biblioteca e ajustes**) para colar em "Para". Navegadores não permitem anexar arquivo nem preencher o destinatário via `mailto:`; sem compartilhamento nativo, o arquivo é baixado e abre um e-mail com destinatário e assunto para você anexar.
