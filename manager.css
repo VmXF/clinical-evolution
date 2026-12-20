@@ -368,3 +368,47 @@ section.collapsible.collapsed{padding-top:14px;padding-bottom:14px}
 .rx-lib-row small{color:var(--muted);font-size:.76rem}
 .subhead{margin:14px 0 2px;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 #prescriptionScreen .actions{margin-top:14px}
+
+/* Prescrição: layout mais limpo, arrastar e biblioteca */
+.manager-modal-content label.check-row{display:flex;flex-direction:row;align-items:center;gap:10px;font-weight:600}
+.manager-modal-content label.check-row input{width:20px;height:20px;margin:0;flex:0 0 auto}
+.manager-modal-content label small.muted{font-weight:500;color:var(--muted)}
+.rx-summary{margin:2px 0 10px;font-size:.84rem;font-weight:600;color:var(--muted)}
+.rx-blocks{display:block}
+@media(min-width:900px){.rx-blocks{column-count:2;column-gap:16px}.rx-block{break-inside:avoid}}
+.rx-block{padding:14px 16px;margin:0 0 14px}
+.rx-block .pending-header{margin-bottom:8px}
+.rx-block h2{font-size:1rem;margin:0}
+.rx-list{min-height:12px;display:grid;gap:6px}
+.rx-list .muted-empty{margin:0;font-size:.82rem}
+.rx-item{display:flex;align-items:stretch;gap:6px;margin:0}
+.rx-item-main{padding:8px 11px;border-radius:10px}
+.rx-item-main strong{font-size:.88rem}
+.rx-item-main span{font-size:.76rem}
+.rx-handle{flex:0 0 30px;border:0;background:transparent;color:#94a3b8;font-size:1.15rem;line-height:1;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:8px;padding:0}
+.rx-handle:hover,.rx-handle:focus-visible{background:#e7f1ef;color:var(--brand-dark)}
+.rx-item.dragging{opacity:.9;box-shadow:0 10px 24px rgba(15,23,42,.18);border-radius:12px;background:#fff;z-index:2;position:relative}
+.rx-blocks.reordering{user-select:none;-webkit-user-select:none}
+.rx-blocks.reordering .rx-handle{cursor:grabbing}
+.rx-blocks.reordering .rx-list{min-height:46px;outline:2px dashed #99f6e4;outline-offset:2px;border-radius:10px}
+.rx-blocks.reordering .rx-list .muted-empty{display:none}
+.rx-pick-list{max-height:min(42vh,320px);overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+.rx-pick-group{margin:0;padding:8px 12px 4px;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);background:#f8fafc;position:sticky;top:0}
+.rx-pick{display:flex;align-items:baseline;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:9px 12px;border:0;border-top:1px solid var(--line);background:#fff;font:inherit;cursor:pointer;color:var(--ink)}
+.rx-pick:first-of-type{border-top:0}
+.rx-pick:hover{background:var(--brand-faint)}
+.rx-pick-name{font-weight:650;font-size:.88rem;overflow-wrap:anywhere}
+.rx-pick-detail{font-size:.76rem;color:var(--muted);white-space:nowrap}
+.rx-pick.used .rx-pick-name{color:var(--muted)}
+.rx-pick.used .rx-pick-detail{color:#92400e;font-weight:600}
+.rx-manual{border:1px solid var(--line);border-radius:12px;padding:0 12px;background:#f8fafc}
+.rx-manual>summary{cursor:pointer;padding:11px 0;font-weight:700;font-size:.88rem;color:var(--brand-dark);list-style:none}
+.rx-manual>summary::-webkit-details-marker{display:none}
+.rx-manual[open]{padding-bottom:12px;display:grid;gap:13px}
+.rx-manual[open]>summary{padding-bottom:0}
+.rx-lib-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px}
+.rx-lib-scroll{max-height:min(40vh,300px);overflow:auto;border:1px solid var(--line);border-radius:12px;padding:0 12px 4px;background:#fff}
+.rx-lib-scroll .rx-pick-group{margin:0 -12px;position:sticky;top:0}
+#prescriptionScreen .actions .ghost{margin-left:auto}
+
+.manager-modal{max-height:92vh;overflow:auto}
