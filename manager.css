@@ -336,3 +336,35 @@ section.collapsible.collapsed{padding-top:14px;padding-bottom:14px}
 #noteForm label>.stable-badge{margin-left:0}
 .sheet-row{padding:8px 0;font-size:.88rem}
 .sheet-row b{font-size:.7rem}
+
+/* Prescrição */
+.rx-header-card h2,.rx-block h2,.rx-suspended h2{margin-bottom:12px}
+.rx-ident{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:#f8fafc}
+.rx-ident>summary{cursor:pointer;padding:12px 0;font-weight:700;font-size:.9rem;list-style:none}
+.rx-ident>summary::-webkit-details-marker{display:none}
+.rx-ident>summary small{font-weight:500;color:var(--muted)}
+.rx-ident .grid{margin-bottom:6px}
+.rx-block .pending-header{margin-bottom:8px}
+.rx-item{display:flex;align-items:stretch;gap:8px;margin:0 0 8px}
+.rx-item-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px 12px;font:inherit;color:var(--ink);cursor:pointer;touch-action:manipulation;transition:background .15s,border-color .15s}
+.rx-item-main:hover{background:var(--brand-faint);border-color:#99f6e4}
+.rx-item-main:active{transform:scale(.99)}
+.rx-item-main strong{font-size:.92rem;line-height:1.3;overflow-wrap:anywhere}
+.rx-item-main span{font-size:.8rem;color:var(--muted)}
+.rx-item-main.static{cursor:default;background:#f8fafc}
+.rx-item>.stable-badge{align-self:center;margin:0;white-space:nowrap}
+.rx-item.suspended .rx-item-main{opacity:.75}
+.rx-item.suspended>.small{align-self:center}
+.rx-alert{display:block;width:100%;text-align:left;margin:0 0 10px;padding:11px 14px;border-radius:12px;font:inherit;font-size:.86rem;font-weight:600;line-height:1.35;cursor:pointer;border:1px solid}
+.rx-alert.add{background:#f0fdfa;border-color:#99f6e4;color:#115e59}
+.rx-alert.warn{background:#fef3c7;border-color:#fcd34d;color:#92400e}
+.rx-lib-list{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px;max-height:180px;overflow:auto}
+.rx-chip{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid #cbd5e1;background:#fff;border-radius:12px;padding:7px 10px;font:inherit;font-size:.82rem;font-weight:650;color:var(--brand-dark);cursor:pointer;text-align:left}
+.rx-chip small{font-weight:500;color:var(--muted);font-size:.72rem}
+.rx-chip:hover{background:var(--brand-faint);border-color:#5eead4}
+.rx-lib-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.rx-lib-row div{display:flex;flex-direction:column;min-width:0}
+.rx-lib-row strong{font-size:.88rem;overflow-wrap:anywhere}
+.rx-lib-row small{color:var(--muted);font-size:.76rem}
+.subhead{margin:14px 0 2px;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+#prescriptionScreen .actions{margin-top:14px}
