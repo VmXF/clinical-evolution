@@ -26,7 +26,7 @@ Abra a aplicação instalada, desligue a conexão do dispositivo, reabra-a e ger
 - Condutas têm histórico diário próprio, agrupado por data. Podem ser registradas diretamente na tela do paciente ou no gerador; neste último caso, entram na seção CONDUTA da evolução e são copiadas para o histórico diário ao salvar.
 - Condutas podem ser editadas ou excluídas no painel do paciente. Ao editar uma evolução, os registros de conduta originados nela são sincronizados; registros adicionados diretamente no painel permanecem independentes.
 - A página individual apresenta histórico de evoluções, condutas diárias, pendências longitudinais e painel persistente de antibioticoterapia.
-- A antibioticoterapia é cadastrada por paciente, com seletor institucional, opção de nome livre e data de início. ATBs podem ser finalizados ou suspensos; a ação registra a data atual, mantém o histórico e cria automaticamente uma evolução datada.
+- A antibioticoterapia é cadastrada por paciente, com seletor institucional, opção de nome livre e data de início. ATBs podem ser finalizados ou suspensos; a ação apenas registra a data atual de encerramento e mantém o histórico; nenhuma evolução é criada automaticamente.
 - A data de internação permanece no cadastro do paciente e é usada para calcular o DIH; não é repetida no formulário de evolução.
 - Os registros ficam no IndexedDB do navegador neste dispositivo. Exporte backups JSON regularmente. A restauração substitui os dados locais atuais.
 
@@ -73,3 +73,14 @@ O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui 
 - **Arrastar itens:** segure o ícone ⠿ de um item e arraste para reordenar ou para outro bloco (por exemplo, de Medicações para SOS); soltar sobre o cabeçalho de um bloco coloca o item no fim dele. A mudança é salva na hora e o item aparece como "alterado" em relação ao dia anterior. No toque, o ícone mantém o arrasto separado da rolagem; o bloco também pode ser trocado ao editar o item.
 - **Adicionar item mais limpo:** o modal abre com a busca na biblioteca (itens do bloco primeiro, os já prescritos sinalizados); tocar num item o adiciona direto. "Item livre (digitar)" fica recolhido. A tela só marca *novo* e *alterado*; o resumo no topo conta o resto (ex.: `8 itens · 7 mantido(s) · 1 novo(s)`).
 - **Enviar por e-mail:** abre o compartilhamento do sistema (Gmail etc.) com o .xlsx anexado, assunto (`Prescrição leito 613 - 20/12/2026 (CMF)`) e texto prontos, e copia o e-mail da clínica (definido em **Biblioteca e ajustes**) para colar em "Para". Navegadores não permitem anexar arquivo nem preencher o destinatário via `mailto:`; sem compartilhamento nativo, o arquivo é baixado e abre um e-mail com destinatário e assunto para você anexar.
+
+
+## Envio por e-mail (evolução e prescrição)
+
+- Botão **Enviar por e-mail** na tela do paciente, na evolução salva e na prescrição. Os dois arquivos (evolução .docx e prescrição .xlsx) do mesmo dia seguem juntos no mesmo e-mail; os anexos podem ser desmarcados.
+- Destinatários: Clínica Médica Masculina, Clínica Médica Feminina (endereços editáveis em *Biblioteca e ajustes*) e "Outro e-mail" digitado na hora. O app lembra a última escolha.
+- Um navegador não preenche o destinatário nem anexa por `mailto:`. Por isso o app copia o e-mail escolhido e abre o compartilhamento do sistema (Gmail etc.) com os arquivos e o assunto prontos; cole o e-mail em "Para". Sem compartilhamento nativo, baixa os arquivos e abre um `mailto:`.
+
+## Biblioteca da prescrição
+
+A biblioteca sugerida inclui tipos de dieta, medicações comuns de enfermaria, SOS usuais (analgésicos, antieméticos, etc.) e cuidados de rotina. Em atualizações, só os itens que faltam são acrescentados, sem alterar o que você editou. As doses são sugestões de adulto: confira sempre antes de assinar.
