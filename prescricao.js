@@ -147,14 +147,16 @@
   function itemRow(item) {
     const status = statusOf(item);
     const detail = [item.dose, item.via, item.interval].filter(Boolean).join(" · ");
-    const kind = status === "mantido" ? "kept" : status ? "changed" : "";
+    // Só mudanças ganham selo; "mantido" é o normal e não precisa poluir a tela.
+    const badge = status === "novo" || status === "alterado" ? `<em class="stable-badge" data-kind="changed">${status}</em>` : "";
     return `
-      <div class="rx-item">
+      <div class="rx-item" data-id="${escapeHTML(item.id)}">
+        <button type="button" class="rx-handle" aria-label="Arrastar para reordenar ou mover para outro bloco" title="Arraste para reordenar ou mover para outro bloco">⠿</button>
         <button type="button" class="rx-item-main" data-rx-edit="${escapeHTML(item.id)}">
           <strong>${escapeHTML(displayName(item))}</strong>
           ${detail || item.block !== "dieta" ? `<span>${escapeHTML(detail || "sem dose / via / intervalo")}</span>` : ""}
         </button>
-        ${status ? `<em class="stable-badge" data-kind="${kind}">${status}</em>` : ""}
+        ${badge}
       </div>`;
   }
 
@@ -169,19 +171,32 @@
       ...warnings.map(item => `<button type="button" class="rx-alert warn" data-rx-edit="${escapeHTML(item.id)}">⚠ ${escapeHTML(item.name)}: antibiótico já encerrado ou removido no cadastro. Toque para revisar o item.</button>`)
     ].join("");
 
+    const counts = { mantido: 0, alterado: 0, novo: 0 };
+    draft.items.forEach(item => { const status = statusOf(item); if (status) counts[status] += 1; });
+    const suspended = suspendedItems();
+    const parts = [`${draft.items.length} ${draft.items.length === 1 ? "item" : "itens"}`];
+    if (draft.baseline.length) {
+      parts.push(`${counts.mantido} mantido(s)`);
+      if (counts.alterado) parts.push(`${counts.alterado} alterado(s)`);
+      if (counts.novo) parts.push(`${counts.novo} novo(s)`);
+      if (suspended.length) parts.push(`${suspended.length} não mantido(s)`);
+    }
+    $("#rxSummary").textContent = parts.join(" · ");
+
     $("#rxBlocks").innerHTML = BLOCKS.map(block => {
       const items = draft.items.filter(item => item.block === block.id);
       return `
         <section class="rx-block">
           <div class="pending-header">
             <h2>${escapeHTML(block.title)}</h2>
-            <button type="button" class="small secondary" data-rx-add="${block.id}">+ ${escapeHTML(block.add)}</button>
+            <button type="button" class="small secondary" data-rx-add="${block.id}">+ Adicionar</button>
           </div>
-          ${items.length ? items.map(itemRow).join("") : `<p class="muted-empty">Nenhum item.</p>`}
+          <div class="rx-list" data-block="${block.id}">
+            ${items.length ? items.map(itemRow).join("") : `<p class="muted-empty">Nenhum item.</p>`}
+          </div>
         </section>`;
     }).join("");
 
-    const suspended = suspendedItems();
     $("#rxSuspendedCard").hidden = !suspended.length;
     $("#rxSuspendedTitle").textContent = `Não mantidos da prescrição de ${bridge().toDayMonth(draft.baselineDate)}`;
     $("#rxSuspended").innerHTML = suspended.map(entry => `
@@ -193,35 +208,54 @@
 
   /* ----- Item (adicionar / editar) ----- */
   const fieldHTML = (label, name, value, extra = "") => `<label>${label}<input name="${name}" value="${escapeHTML(value || "")}" autocomplete="off" ${extra}></label>`;
+  const detailText = entry => [entry.dose, entry.via, entry.interval].filter(Boolean).join(" · ");
 
-  function openItemModal(item, blockId, preset = {}) {
-    const editing = Boolean(item);
-    const values = item || { block: blockId, name: preset.name || "", dose: "", via: "", interval: "", atbId: preset.atbId || null };
-    const library = bridge().state.rxLibrary || [];
-
-    const libraryBlock = editing ? "" : `
-      <label>Buscar na biblioteca<input type="search" id="rxSearch" placeholder="Digite para filtrar" autocomplete="off"></label>
-      <div id="rxLibraryList" class="rx-lib-list"></div>`;
-    const tools = editing ? `
-      <div class="modal-tools">
-        <button type="button" class="small secondary" id="rxUp">↑ Subir</button>
-        <button type="button" class="small secondary" id="rxDown">↓ Descer</button>
-      </div>
-      <button type="button" class="text-danger" id="rxDelete">Remover da prescrição</button>` : "";
-
-    bridge().showModal(editing ? "Editar item" : "Adicionar item", `
-      ${libraryBlock}
-      ${fieldHTML("Medicação / descrição", "name", values.name, "required")}
+  function itemFieldsHTML(values, { showLibraryOption }) {
+    return `
+      ${fieldHTML("Medicação / descrição", "name", values.name)}
       <div class="grid two">
         ${fieldHTML("Dose", "dose", values.dose)}
         ${fieldHTML("Via", "via", values.via, 'list="rxVias"')}
       </div>
       ${fieldHTML("Intervalo / frequência", "interval", values.interval, 'list="rxIntervalos"')}
       <label>Bloco<select name="block">${BLOCKS.map(block => `<option value="${block.id}"${block.id === values.block ? " selected" : ""}>${escapeHTML(block.title)}</option>`).join("")}</select></label>
-      <label class="check-row"><input type="checkbox" name="toLibrary"> Salvar na minha biblioteca</label>
+      ${showLibraryOption ? '<label class="check-row"><input type="checkbox" name="toLibrary"> Guardar na biblioteca</label>' : ""}
       <datalist id="rxVias">${VIAS.map(via => `<option value="${via}">`).join("")}</datalist>
-      <datalist id="rxIntervalos">${INTERVALOS.map(text => `<option value="${text}">`).join("")}</datalist>
-      ${tools}`, async data => {
+      <datalist id="rxIntervalos">${INTERVALOS.map(text => `<option value="${text}">`).join("")}</datalist>`;
+  }
+
+  async function addFromLibrary(entry) {
+    draft.items.push({ id: bridge().uid(), block: entry.block, name: entry.name, dose: entry.dose || "", via: entry.via || "", interval: entry.interval || "", atbId: null, fromId: null });
+    await commit();
+    bridge().closeModal();
+    render();
+    bridge().showToast(`Adicionado: ${entry.name} (toque no item para ajustar).`);
+  }
+
+  function openItemModal(item, blockId, preset = {}) {
+    const editing = Boolean(item);
+    const guided = !editing && !preset.atbId; // adicionar: biblioteca primeiro, campos livres recolhidos
+    const values = item || { block: blockId, name: preset.name || "", dose: "", via: "", interval: "", atbId: preset.atbId || null };
+    const library = bridge().state.rxLibrary || [];
+
+    let body;
+    if (editing) {
+      body = `${itemFieldsHTML(values, { showLibraryOption: false })}
+        <div class="modal-tools">
+          <button type="button" class="small secondary" id="rxUp">↑ Subir</button>
+          <button type="button" class="small secondary" id="rxDown">↓ Descer</button>
+        </div>
+        <button type="button" class="text-danger" id="rxDelete">Remover da prescrição</button>`;
+    } else if (guided) {
+      body = `
+        <input type="search" id="rxSearch" placeholder="Buscar na biblioteca" autocomplete="off" aria-label="Buscar na biblioteca">
+        <div id="rxLibraryList" class="rx-pick-list"></div>
+        <details class="rx-manual"><summary>Item livre (digitar)</summary>${itemFieldsHTML(values, { showLibraryOption: true })}</details>`;
+    } else {
+      body = itemFieldsHTML(values, { showLibraryOption: true });
+    }
+
+    bridge().showModal(editing ? "Editar item" : "Adicionar item", body, async data => {
       const fields = {
         name: up(data.get("name")),
         dose: up(data.get("dose")),
@@ -229,41 +263,46 @@
         interval: up(data.get("interval")),
         block: String(data.get("block"))
       };
-      if (!fields.name) throw new Error("Informe a medicação ou a descrição do item.");
+      if (!fields.name) {
+        const manual = document.querySelector(".manager-modal .rx-manual");
+        if (manual) manual.open = true;
+        throw new Error("Informe a medicação ou a descrição do item.");
+      }
       if (editing) Object.assign(item, fields);
       else draft.items.push({ id: bridge().uid(), ...fields, atbId: preset.atbId || null, fromId: null });
       if (data.get("toLibrary")) await addToLibrary(fields);
       await commit();
       bridge().closeModal();
       render();
-    });
+    }, editing ? "Salvar" : "Adicionar");
 
-    const form = document.querySelector(".manager-modal form");
-    const field = name => form.elements[name];
-
-    if (!editing) {
+    if (guided) {
       const list = $("#rxLibraryList");
+      const search = $("#rxSearch");
       const paint = () => {
-        const term = up($("#rxSearch").value);
+        const term = up(search.value);
         const matches = library
           .filter(entry => !term || up(entry.name).includes(term))
-          .sort((a, b) => (a.block === blockId ? 0 : 1) - (b.block === blockId ? 0 : 1) || a.name.localeCompare(b.name, "pt-BR"))
-          .slice(0, 30);
+          .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+        const inBlock = matches.filter(entry => entry.block === blockId);
+        const others = matches.filter(entry => entry.block !== blockId);
+        const group = (label, entries) => entries.length ? `<p class="rx-pick-group">${escapeHTML(label)}</p>` + entries.map(entry => {
+          const used = draft.items.some(candidate => up(candidate.name) === up(entry.name));
+          return `<button type="button" class="rx-pick${used ? " used" : ""}" data-lib="${escapeHTML(entry.id)}"><span class="rx-pick-name">${escapeHTML(entry.name)}</span><span class="rx-pick-detail">${escapeHTML(used ? "já na prescrição" : detailText(entry))}</span></button>`;
+        }).join("") : "";
         list.innerHTML = matches.length
-          ? matches.map(entry => `<button type="button" class="rx-chip" data-lib="${escapeHTML(entry.id)}">${escapeHTML(entry.name)}<small>${escapeHTML([entry.dose, entry.via, entry.interval].filter(Boolean).join(" · "))}</small></button>`).join("")
-          : `<p class="hint">Nada na biblioteca com esse texto — preencha os campos abaixo.</p>`;
+          ? group(`Em ${blockTitle(blockId)}`, inBlock) + group(inBlock.length ? "Outros blocos" : "Biblioteca", others)
+          : `<p class="hint">Nada na biblioteca com esse texto. Use "Item livre" abaixo.</p>`;
       };
       paint();
-      $("#rxSearch").addEventListener("input", paint);
+      search.addEventListener("input", paint);
+      // Com o item livre aberto, esconde a biblioteca para o formulário caber sem rolar.
+      const manual = document.querySelector(".manager-modal .rx-manual");
+      manual.addEventListener("toggle", () => { search.hidden = manual.open; list.hidden = manual.open; });
       list.addEventListener("click", event => {
         const button = event.target.closest("[data-lib]");
         const entry = button && library.find(candidate => candidate.id === button.dataset.lib);
-        if (!entry) return;
-        field("name").value = entry.name;
-        field("dose").value = entry.dose || "";
-        field("via").value = entry.via || "";
-        field("interval").value = entry.interval || "";
-        field("block").value = entry.block;
+        if (entry) addFromLibrary(entry);
       });
     }
 
@@ -290,6 +329,79 @@
         bridge().showToast("Item removido da prescrição de hoje.");
       });
     }
+  }
+
+  /* ----- Arrastar itens: reordenar e mudar de bloco ----- */
+  function bindItemDrag() {
+    const root = $("#rxBlocks");
+    let drag = null;
+    let scrollTimer = null;
+
+    async function finish(apply) {
+      if (!drag) return;
+      const { row, pointerId } = drag;
+      clearInterval(scrollTimer);
+      scrollTimer = null;
+      row.classList.remove("dragging");
+      root.classList.remove("reordering");
+      try { root.releasePointerCapture(pointerId); } catch (_) { /* já liberado */ }
+      drag = null;
+      if (!apply) { render(); return; }
+      const byId = new Map(draft.items.map(item => [item.id, item]));
+      const next = [];
+      root.querySelectorAll(".rx-list").forEach(list => {
+        list.querySelectorAll(".rx-item[data-id]").forEach(element => {
+          const item = byId.get(element.dataset.id);
+          if (!item) return;
+          item.block = list.dataset.block;
+          next.push(item);
+        });
+      });
+      if (next.length === draft.items.length) draft.items = next;
+      try {
+        await commit();
+      } catch (_) {
+        bridge().showToast("Não foi possível salvar a nova ordem.");
+      }
+      render();
+    }
+
+    root.addEventListener("pointerdown", event => {
+      const handle = event.target.closest(".rx-handle");
+      if (!handle || drag) return;
+      event.preventDefault();
+      const row = handle.closest(".rx-item");
+      drag = { row, pointerId: event.pointerId, y: event.clientY };
+      root.setPointerCapture(event.pointerId);
+      row.classList.add("dragging");
+      root.classList.add("reordering");
+      scrollTimer = setInterval(() => {
+        if (!drag) return;
+        if (drag.y < 90) window.scrollBy(0, -12);
+        else if (drag.y > window.innerHeight - 90) window.scrollBy(0, 12);
+      }, 16);
+    });
+
+    root.addEventListener("pointermove", event => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      drag.y = event.clientY;
+      const under = document.elementFromPoint(event.clientX, event.clientY);
+      const targetRow = under?.closest?.(".rx-item[data-id]");
+      if (targetRow && targetRow !== drag.row && root.contains(targetRow)) {
+        const rect = targetRow.getBoundingClientRect();
+        if (event.clientY < rect.top + rect.height / 2) targetRow.before(drag.row);
+        else targetRow.after(drag.row);
+        return;
+      }
+      const targetBlock = under?.closest?.(".rx-block");
+      if (targetBlock && root.contains(targetBlock) && !targetBlock.contains(drag.row)) {
+        targetBlock.querySelector(".rx-list").append(drag.row);
+      }
+    });
+
+    root.addEventListener("pointerup", event => { if (drag && event.pointerId === drag.pointerId) finish(true); });
+    root.addEventListener("pointercancel", event => { if (drag && event.pointerId === drag.pointerId) finish(false); });
+    root.addEventListener("contextmenu", event => { if (event.target.closest(".rx-handle")) event.preventDefault(); });
   }
 
   /* ----- Biblioteca (gerenciar) ----- */
@@ -327,31 +439,41 @@
     const grouped = BLOCKS.map(block => {
       const entries = library.filter(entry => entry.block === block.id).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
       if (!entries.length) return "";
-      return `<h3 class="subhead">${escapeHTML(block.title)}</h3>` + entries.map(entry => `
+      return `<p class="rx-pick-group">${escapeHTML(block.title)}</p>` + entries.map(entry => `
         <div class="rx-lib-row">
-          <div><strong>${escapeHTML(entry.name)}</strong><small>${escapeHTML([entry.dose, entry.via, entry.interval].filter(Boolean).join(" · ") || "sem dose / via / intervalo")}</small></div>
+          <div><strong>${escapeHTML(entry.name)}</strong><small>${escapeHTML(detailText(entry) || "sem dose / via / intervalo")}</small></div>
           <button type="button" class="small secondary" data-lib-edit="${escapeHTML(entry.id)}">Editar</button>
         </div>`).join("");
     }).join("");
-    bridge().showModal("Biblioteca de itens", `
-      <p class="hint">Itens que você usa com frequência. Ao adicionar um item à prescrição, basta tocar nele para preencher dose, via e intervalo.</p>
-      ${grouped || `<p class="muted-empty">A biblioteca está vazia.</p>`}
-      <button type="button" class="small secondary" id="rxLibNew">+ Novo item</button>`, async () => {
+    bridge().showModal("Biblioteca e ajustes", `
+      <label>E-mail da clínica <small class="muted">(para o botão "Enviar por e-mail")</small>
+        <input type="email" name="clinicEmail" id="rxClinicEmail" value="${escapeHTML(bridge().state.rxEmail || "")}" autocomplete="off" placeholder="nome@clinica.com.br">
+      </label>
+      <div class="rx-lib-head"><strong>Itens da biblioteca</strong><button type="button" class="small secondary" id="rxLibNew">+ Novo item</button></div>
+      <div class="rx-lib-scroll">${grouped || `<p class="muted-empty">A biblioteca está vazia.</p>`}</div>`, async data => {
+      bridge().state.rxEmail = String(data.get("clinicEmail") || "").trim();
+      await bridge().persist();
       bridge().closeModal();
-    }, "Fechar");
-    document.querySelector(".manager-modal").addEventListener("click", event => {
+      bridge().showToast("Ajustes salvos.");
+    }, "Salvar e fechar");
+    const modal = document.querySelector(".manager-modal");
+    modal.addEventListener("click", event => {
       const edit = event.target.closest("[data-lib-edit]");
       if (edit) openLibraryEditor(library.find(entry => entry.id === edit.dataset.libEdit));
     });
     $("#rxLibNew").addEventListener("click", () => openLibraryEditor(null));
+    $("#rxClinicEmail").addEventListener("change", async event => {
+      bridge().state.rxEmail = event.target.value.trim();
+      await bridge().persist();
+    });
   }
 
-  /* ----- Exportação ----- */
-  async function exportXlsx() {
+  /* ----- Exportação e envio ----- */
+  async function prepareExport() {
     const p = patient();
     const { suggestions, warnings } = atbIssues();
     if ((suggestions.length || warnings.length) &&
-      !confirm("Há antibiótico em uso sem item na prescrição, ou item de antibiótico já encerrado. Exportar mesmo assim?")) return;
+      !confirm("Há antibiótico em uso sem item na prescrição, ou item de antibiótico já encerrado. Continuar mesmo assim?")) return null;
     await commit();
     const info = p.sheetInfo || {};
     const items = draft.items.map(item => ({ block: item.block, name: displayName(item), dose: item.dose, via: item.via, interval: item.interval }));
@@ -359,8 +481,49 @@
       setor: draft.setor, date: draft.date, nome: info.nome, idade: info.idade, pront: info.pront,
       leito: p.bed, alergia: draft.alergia, items
     });
-    const result = await window.DocxExport.deliver(blob, `${p.bed} - ${p.label || "Paciente"} - prescrição - ${draft.date}.xlsx`);
+    const dateLabel = bridge().fmtDate(draft.date);
+    return {
+      blob,
+      name: `${p.bed} - ${p.label || "Paciente"} - prescrição - ${draft.date}.xlsx`,
+      subject: `Prescrição leito ${p.bed} - ${dateLabel}${draft.setor ? ` (${draft.setor})` : ""}`,
+      body: `Segue em anexo a prescrição do leito ${p.bed} de ${dateLabel} (arquivo .xlsx).`
+    };
+  }
+
+  async function exportXlsx() {
+    const prepared = await prepareExport();
+    if (!prepared) return;
+    const result = await window.DocxExport.deliver(prepared.blob, prepared.name);
     bridge().showToast(result === "shared" ? "Prescrição enviada ao compartilhamento." : result === "downloaded" ? "Prescrição baixada (.xlsx)." : "Prescrição salva no app.");
+    render();
+  }
+
+  const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+  // O navegador não consegue preencher o destinatário nem anexar arquivo via mailto:. Por isso abre o
+  // compartilhamento do sistema (Gmail etc.) com arquivo, assunto e texto prontos e copia o e-mail da clínica.
+  async function sendByEmail() {
+    const prepared = await prepareExport();
+    if (!prepared) return;
+    const email = String(bridge().state.rxEmail || "").trim();
+    const probe = new File([prepared.blob], prepared.name, { type: prepared.blob.type });
+    const canShareFiles = Boolean(navigator.canShare && navigator.canShare({ files: [probe] }));
+
+    if (canShareFiles) {
+      if (validEmail(email)) {
+        try {
+          await navigator.clipboard.writeText(email);
+          bridge().showToast(`E-mail da clínica copiado (${email}). Cole no campo "Para".`);
+        } catch (_) { /* sem permissão de área de transferência */ }
+      }
+      await window.DocxExport.deliver(prepared.blob, prepared.name, { title: prepared.subject, text: prepared.body });
+    } else {
+      await window.DocxExport.deliver(prepared.blob, prepared.name);
+      const to = validEmail(email) ? email : "";
+      const body = `${prepared.body}\n\nAnexe o arquivo baixado: ${prepared.name}`;
+      window.location.href = `mailto:${to}?subject=${encodeURIComponent(prepared.subject)}&body=${encodeURIComponent(body)}`;
+      bridge().showToast("Arquivo baixado. Anexe-o ao e-mail que foi aberto.");
+    }
     render();
   }
 
@@ -397,6 +560,8 @@
       if (saveTimer) await commit().catch(() => {});
       bridge().openPatient(patientId);
     });
+    $("#rxEmailButton").addEventListener("click", () => sendByEmail().catch(error => bridge().showToast(error.message || "Não foi possível enviar a prescrição.")));
+    bindItemDrag();
     $("#rxLibraryButton").addEventListener("click", () => {
       ensureLibrary();
       openLibrary();
