@@ -1561,7 +1561,8 @@
         state = normalizeState({
           beds: [...new Set(payload.state.beds.map(String))],
           patients: payload.state.patients,
-          rxLibrary: Array.isArray(payload.state.rxLibrary) ? payload.state.rxLibrary : undefined
+          rxLibrary: Array.isArray(payload.state.rxLibrary) ? payload.state.rxLibrary : undefined,
+          rxEmail: typeof payload.state.rxEmail === "string" ? payload.state.rxEmail : undefined
         });
         await persist();
         currentPatientId = null;
