@@ -421,3 +421,34 @@ section.collapsible.collapsed{padding-top:14px;padding-bottom:14px}
 .email-choice span{display:grid;gap:2px}
 .email-choice small{color:var(--muted,#64748b);font-size:.78rem;word-break:break-all}
 .email-group input[type=email]{margin-top:2px}
+
+/* Evolução: linha com link de texto; ATB no gerador */
+.evolution-row{display:grid;gap:4px}
+.evolution-text-link{justify-self:end;background:none;border:0;padding:4px 6px;font-size:.78rem;color:var(--muted,#64748b);text-decoration:underline;cursor:pointer;min-height:32px}
+.generator-abx{background:#fff;border:1px solid var(--line,#dbe3ea);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.generator-abx h3{margin:0;font-size:1rem}
+.gen-abx-item{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line,#e5e7eb)}
+.gen-abx-actions{display:flex;gap:6px}
+
+/* Alas e leitos vagos */
+.ward-tabs{display:flex;gap:8px;margin:6px 0 4px}
+.ward-tab{flex:1;display:grid;gap:1px;justify-items:center;padding:10px 8px;min-height:52px;border:1px solid var(--line,#dbe3ea);border-radius:14px;background:#fff;color:var(--ink,#0f172a);font:inherit;cursor:pointer}
+.ward-tab b{font-size:1rem;letter-spacing:.02em}
+.ward-tab small{font-size:.74rem;color:var(--muted,#64748b)}
+.ward-tab.active{background:var(--brand,#0f766e);border-color:var(--brand,#0f766e);color:#fff}
+.ward-tab.active small{color:#d1fae5}
+.bed-empty{grid-column:1/-1}
+.vacant-beds{margin:6px 0 14px;background:#fff;border:1px solid var(--line,#dbe3ea);border-radius:14px;padding:4px 14px}
+.vacant-beds summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--muted,#475569)}
+.vacant-grid{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 14px}
+.vacant-chip{display:inline-flex}
+.vacant-chip button{min-width:56px;min-height:44px;padding:0 12px;border:1px dashed #94a3b8;border-radius:12px;background:#f8fafc;color:var(--ink,#0f172a);font:inherit;font-weight:700;cursor:pointer}
+.vacant-chip button:active{background:var(--brand-faint,#ccfbf1)}
+.vacant-chip .vacant-remove{min-width:32px;padding:0 6px;border-style:solid;margin-left:2px}
+
+/* Histórico de prescrições e indicador de salvamento */
+.rx-history-list{display:grid;gap:8px}
+.rx-history-item{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--line,#dbe3ea);border-radius:12px;background:#f8fafc}
+.rx-history-item small{display:block;color:var(--muted,#64748b);font-size:.78rem}
+.rx-history-actions{display:flex;gap:6px;flex-wrap:wrap}
+.rx-save-state{margin:2px 0 10px;font-size:.78rem;color:var(--muted,#64748b)}
