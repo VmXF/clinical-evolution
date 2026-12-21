@@ -47,8 +47,14 @@
           <button id="addBedButton" class="small secondary" type="button">+ Adicionar leito</button>
         </div>
 
+        <div id="wardTabs" class="ward-tabs" role="tablist" aria-label="Alas"></div>
         <p class="hint reorder-hint">Segure o ícone ⠿ de um leito e arraste para reordenar.</p>
         <div id="bedGrid" class="bed-grid"></div>
+
+        <details id="vacantBeds" class="vacant-beds">
+          <summary id="vacantSummary">Leitos vagos</summary>
+          <div id="vacantGrid" class="vacant-grid"></div>
+        </details>
 
         <div class="home-tools">
           <button id="handoffButton" class="secondary" type="button">Resumo de passagem de plantão</button>
@@ -134,6 +140,17 @@
           </div>
         </details>
 
+        <details class="collapsible-section rx-history-section" id="rxHistorySection">
+          <summary>
+            <span class="collapsible-summary-title">Prescrições</span>
+            <span id="rxHistoryMeta" class="collapsible-summary-meta">Nenhuma prescrição</span>
+          </summary>
+          <div class="collapsible-content">
+            <p class="hint collapsible-hint">Consulte prescrições antigas por data ou use uma delas como base para a de hoje.</p>
+            <div id="rxHistoryList" class="rx-history-list"></div>
+          </div>
+        </details>
+
         <details class="collapsible-section evolution-section" id="evolutionSection">
           <summary>
             <span class="collapsible-summary-title">Evoluções</span>
@@ -210,6 +227,7 @@
 
         <div id="rxAlerts"></div>
         <p id="rxSummary" class="rx-summary"></p>
+        <p id="rxSaveState" class="rx-save-state" aria-live="polite">Salva automaticamente a cada alteração</p>
         <div id="rxBlocks" class="rx-blocks"></div>
 
         <section id="rxSuspendedCard" class="rx-suspended" hidden>
@@ -238,6 +256,14 @@
               <input type="date" name="evolutionDate" id="evolutionDate">
             </label>
             <p class="hint">Define o DIH e os dias de antibiótico gravados no texto.</p>
+          </section>
+
+          <section class="generator-abx" id="generatorAbx" hidden>
+            <div class="section-content-head">
+              <h3>Antibióticos em uso</h3>
+              <button id="generatorAddAbx" class="small secondary" type="button">+ Adicionar ATB</button>
+            </div>
+            <div id="generatorAbxList"></div>
           </section>
 
           <section class="stable-section" id="stableSection">
