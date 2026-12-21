@@ -84,3 +84,12 @@ O uso como PWA requer servir os arquivos em HTTPS ou localhost. O pacote inclui 
 ## Biblioteca da prescrição
 
 A biblioteca sugerida inclui tipos de dieta, medicações comuns de enfermaria, SOS usuais (analgésicos, antieméticos, etc.) e cuidados de rotina. Em atualizações, só os itens que faltam são acrescentados, sem alterar o que você editou. As doses são sugestões de adulto: confira sempre antes de assinar.
+
+
+## Alas, edição completa e histórico de prescrições
+
+- **Alas:** a tela inicial tem as abas CMM (leitos 401–430) e CMF (601–630), e uma aba "Outros" só se existir algum leito fora dessas faixas. Cada aba mostra os pacientes internados da ala; os leitos vagos ficam numa área recolhida ("Leitos vagos"), onde um toque cadastra o paciente. O e-mail padrão do envio segue a ala (CMM = masculina, CMF = feminina). Estatísticas e passagem de plantão valem para a ala selecionada.
+- **Editar evolução:** tocar numa evolução salva abre o formulário completo (data, dados estáveis, últimas 24h, exame, exames, impressão, conduta, pendências), preenchido a partir do texto salvo. Salvar atualiza a mesma evolução, sem duplicar. O link "Texto · exportar · enviar · excluir" abre a versão em texto.
+- **Sair sem salvar:** a evolução só é gravada ao tocar em "Salvar e copiar" ou "Salvar e exportar .docx"; sair do formulário com alterações pede confirmação. A prescrição salva sozinha a cada alteração.
+- **ATB no gerador:** adicionar, finalizar ou suspender antibiótico direto no formulário; o texto da evolução é atualizado na hora.
+- **Prescrições (tela do paciente):** lista por data, com "Ver", "Abrir/Editar" e "Usar hoje" (cria a prescrição de hoje a partir de uma antiga).
