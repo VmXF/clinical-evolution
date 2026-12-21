@@ -7,6 +7,16 @@
   const STATE_KEY = "state";
   const BACKUP_HANDLE_KEY = "external-backup-file-handle";
   const DEFAULT_BEDS = ["101", "102", "103"];
+  const WARDS = [
+    { id: "cmm", label: "CMM", title: "Clínica Médica Masculina", from: 401, to: 430 },
+    { id: "cmf", label: "CMF", title: "Clínica Médica Feminina", from: 601, to: 630 }
+  ];
+  const wardOfBed = bed => {
+    if (!/^\d+$/.test(String(bed))) return "outros";
+    const number = Number(bed);
+    return WARDS.find(ward => number >= ward.from && number <= ward.to)?.id || "outros";
+  };
+  const seedBeds = () => WARDS.flatMap(ward => Array.from({ length: ward.to - ward.from + 1 }, (_, index) => String(ward.from + index)));
   const ANTIBIOTICS = [
     "Amicacina", "Amoxicilina/Clavulanato", "Ampicilina", "Ampicilina/Sulbactam",
     "Azitromicina", "Bactrim", "Cefalotina", "Cefazolina", "Cefepime", "Ceftriaxona",
@@ -18,7 +28,7 @@
 
   const $ = selector => document.querySelector(selector);
   let db;
-  let state = { beds: [...DEFAULT_BEDS], patients: [] };
+  let state = { beds: seedBeds(), patients: [], wardsSeeded: true };
   let currentPatientId = null;
   let modalCleanup = null;
   let externalBackupHandle = null;
@@ -174,10 +184,18 @@
   const clinicEmails = () => ({ ...DEFAULT_CLINICS, ...(state.emailClinics || {}) });
 
   function normalizeState(savedState) {
+    let beds = Array.isArray(savedState.beds) ? savedState.beds.map(String) : [];
+    if (!savedState.wardsSeeded) {
+      // Primeira vez com as abas CMM/CMF: acrescenta 401–430 e 601–630; os leitos padrão antigos (101–103) só ficam se tiverem paciente.
+      const occupied = new Set((savedState.patients || []).map(patient => String(patient.bed)));
+      beds = beds.filter(bed => !DEFAULT_BEDS.includes(bed) || occupied.has(bed));
+      seedBeds().forEach(bed => { if (!beds.includes(bed)) beds.push(bed); });
+    }
     return {
       ...savedState,
+      wardsSeeded: true,
       emailClinics: { ...DEFAULT_CLINICS, ...(savedState.emailClinics || {}) },
-      beds: Array.isArray(savedState.beds) ? savedState.beds.map(String) : [...DEFAULT_BEDS],
+      beds,
       patients: Array.isArray(savedState.patients) ? savedState.patients.map(normalizePatient) : []
     };
   }
@@ -533,46 +551,74 @@
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
+  function wardList() {
+    const hasOthers = state.beds.some(bed => wardOfBed(bed) === "outros");
+    return [...WARDS, ...(hasOthers ? [{ id: "outros", label: "Outros", title: "Outros leitos" }] : [])];
+  }
+
+  function currentWard() {
+    const wards = wardList();
+    if (wards.some(ward => ward.id === state.homeWard)) return state.homeWard;
+    const firstActive = activePatients()[0];
+    return firstActive ? wardOfBed(firstActive.bed) : "cmf";
+  }
+
+  const bedsOfWard = ward => state.beds.filter(bed => wardOfBed(bed) === ward);
+
   function renderHome() {
     const grid = $("#bedGrid");
     grid.replaceChildren();
     const today = localISO();
-    state.beds.forEach(bed => {
+    const ward = currentWard();
+    const wardBeds = bedsOfWard(ward);
+
+    $("#wardTabs").innerHTML = wardList().map(item => {
+      const beds = bedsOfWard(item.id);
+      const occupied = beds.filter(bed => activePatients().some(patient => patient.bed === bed)).length;
+      return `<button type="button" role="tab" class="ward-tab${item.id === ward ? " active" : ""}" aria-selected="${item.id === ward}" data-ward="${item.id}"><b>${escapeHTML(item.label)}</b><small>${occupied} internado${occupied === 1 ? "" : "s"}</small></button>`;
+    }).join("");
+
+    const vacant = [];
+    wardBeds.forEach(bed => {
       const patient = activePatients().find(item => item.bed === bed);
-      const done = patient ? evolvedOn(patient, today) : false;
+      if (!patient) { vacant.push(bed); return; }
+      const done = evolvedOn(patient, today);
       const card = document.createElement("article");
-      card.className = `bed-card${patient ? " occupied" : " empty"}${done ? " done-today" : ""}`;
+      card.className = `bed-card occupied${done ? " done-today" : ""}`;
       card.dataset.bed = bed;
-      const openPendings = patient ? patient.pendings.filter(item => !item.done).length : 0;
-      const abx = patient ? antibioticsOn(patient, today) : [];
-      const day = patient ? dayNumber(patient.admissionDate) : null;
-      const meta = !patient
-        ? "Leito disponível"
-        : openPendings
-          ? `<b class="bed-pend">${openPendings}</b> pendência(s) aberta(s)`
-          : "Sem pendências abertas";
+      const openPendings = patient.pendings.filter(item => !item.done).length;
+      const abx = antibioticsOn(patient, today);
+      const day = dayNumber(patient.admissionDate);
+      const meta = openPendings
+        ? `<b class="bed-pend">${openPendings}</b> pendência(s) aberta(s)`
+        : "Sem pendências abertas";
       card.innerHTML = `
         <button type="button" class="bed-open">
           <span class="bed-number">Leito ${escapeHTML(bed)}</span>
-          <span class="bed-patient">${patient ? escapeHTML(patient.label || "Paciente cadastrado") : "Adicionar paciente"}</span>
-          ${patient ? `<span class="bed-state ${done ? "done" : "todo"}">${done ? "✓ Evoluído hoje" : "Falta evoluir"}</span>` : ""}
+          <span class="bed-patient">${escapeHTML(patient.label || "Paciente cadastrado")}</span>
+          <span class="bed-state ${done ? "done" : "todo"}">${done ? "✓ Evoluído hoje" : "Falta evoluir"}</span>
           <span class="bed-meta">${meta}</span>
           ${abx.length ? `<span class="bed-abx">${escapeHTML(abx.join(" · "))}</span>` : ""}
-          ${patient ? `<span class="bed-day">${day && day > 0 ? `D${day}` : "Conferir DIH"}</span>` : "<span class=\"bed-day\">+</span>"}
+          <span class="bed-day">${day && day > 0 ? `D${day}` : "Conferir DIH"}</span>
         </button>
-        <button type="button" class="bed-handle" aria-label="Reordenar leito ${escapeHTML(bed)} (arraste ou use as setas)" title="Arraste para reordenar">⠿</button>
-        ${patient ? "" : `<button type="button" class="remove-bed" aria-label="Remover leito ${escapeHTML(bed)}">×</button>`}`;
-      card.querySelector(".bed-open").addEventListener("click", () => patient ? openPatient(patient.id) : createPatient(bed));
-      card.querySelector(".remove-bed")?.addEventListener("click", async () => {
-        if (!confirm(`Remover o leito ${bed} da tela inicial?`)) return;
-        state.beds = state.beds.filter(item => item !== bed);
-        await persist();
-        renderHome();
-      });
+        <button type="button" class="bed-handle" aria-label="Reordenar leito ${escapeHTML(bed)} (arraste ou use as setas)" title="Arraste para reordenar">⠿</button>`;
+      card.querySelector(".bed-open").addEventListener("click", () => openPatient(patient.id));
       grid.append(card);
     });
+    if (!grid.children.length) {
+      grid.innerHTML = `<p class="muted-empty bed-empty">Nenhum paciente internado nesta ala. Toque em um leito vago abaixo para cadastrar.</p>`;
+    }
 
-    const active = activePatients();
+    const vacantBox = $("#vacantBeds");
+    const wasOpen = vacantBox.open;
+    $("#vacantSummary").textContent = `Leitos vagos (${vacant.length})`;
+    vacant.sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
+    $("#vacantGrid").innerHTML = vacant.length
+      ? vacant.map(bed => `<span class="vacant-chip"><button type="button" data-vacant-bed="${escapeHTML(bed)}">${escapeHTML(bed)}</button>${ward === "outros" ? `<button type="button" class="vacant-remove" data-remove-bed="${escapeHTML(bed)}" aria-label="Remover leito ${escapeHTML(bed)}">×</button>` : ""}</span>`).join("")
+      : `<p class="muted-empty">Sem leitos vagos.</p>`;
+    vacantBox.open = wasOpen || !wardBeds.some(bed => activePatients().some(patient => patient.bed === bed));
+
+    const active = activePatients().filter(patient => wardOfBed(patient.bed) === ward);
     const allOpen = active.reduce((sum, patient) => sum + patient.pendings.filter(item => !item.done).length, 0);
     const evolvedCount = active.filter(patient => evolvedOn(patient, today)).length;
     $("#activeCount").textContent = String(active.length);
@@ -675,11 +721,12 @@
       <p class="form-hint">A data será usada para calcular o DIH de cada evolução. Ela poderá ser corrigida depois.</p>`, async data => {
       const admissionDate = data.get("admissionDate");
       if (!parseISO(admissionDate)) throw new Error("Informe uma data de internação válida.");
-      const patient = {
+      const patient = normalizePatient({
         id: uid(), bed, label: String(data.get("label") || "").trim(), admissionDate,
         status: "active", evolutions: [], pendings: [], condutas: [], antibiotics: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
-      };
+      });
       state.patients.push(patient);
+      state.homeWard = wardOfBed(bed);
       await persist();
       closeModal();
       renderHome();
@@ -709,14 +756,23 @@
     evolutionList.innerHTML = evolutions.length ? evolutions.map(evolution => {
       const d = dayNumber(patient.admissionDate, evolution.date);
       const preview = String(evolution.text || "").replace(/\s+/g, " ").trim().slice(0, 170);
-      return `<button type="button" class="evolution-item" data-evolution-id="${escapeHTML(evolution.id)}">
-        <span class="evolution-date">${fmtDate(evolution.date)} <span>${d && d > 0 ? `D${d}` : "DIH a conferir"}</span></span>
-        <span class="evolution-preview">${escapeHTML(preview || "Evolução sem texto")}</span>
-        <span class="evolution-edit">Abrir e editar ›</span>
-      </button>`;
+      return `<div class="evolution-row">
+        <button type="button" class="evolution-item" data-evolution-id="${escapeHTML(evolution.id)}">
+          <span class="evolution-date">${fmtDate(evolution.date)} <span>${d && d > 0 ? `D${d}` : "DIH a conferir"}</span></span>
+          <span class="evolution-preview">${escapeHTML(preview || "Evolução sem texto")}</span>
+          <span class="evolution-edit">${patient.status === "active" ? "Abrir e editar ›" : "Ver texto ›"}</span>
+        </button>
+        <button type="button" class="evolution-text-link" data-evolution-text="${escapeHTML(evolution.id)}">Texto · exportar · enviar · excluir</button>
+      </div>`;
     }).join("") : `<div class="empty-state">Nenhuma evolução salva para este paciente.<br>Use “Nova evolução” para começar.</div>`;
     evolutionList.querySelectorAll("[data-evolution-id]").forEach(button => button.addEventListener("click", () => {
       const evolution = patient.evolutions.find(item => item.id === button.dataset.evolutionId);
+      if (!evolution) return;
+      if (patient.status === "active") openGenerator(patient.id, { evolution });
+      else editEvolution(patient, evolution);
+    }));
+    evolutionList.querySelectorAll("[data-evolution-text]").forEach(button => button.addEventListener("click", () => {
+      const evolution = patient.evolutions.find(item => item.id === button.dataset.evolutionText);
       if (evolution) editEvolution(patient, evolution);
     }));
 
@@ -1057,11 +1113,18 @@
     box.hidden = false;
   }
 
-  function openGenerator(patientId = null) {
+  let editingEvolutionId = null;
+  let editingOriginalPendings = new Set();
+  let generatorDirty = false;
+  const markDirty = () => { generatorDirty = true; };
+
+  function openGenerator(patientId = null, { evolution = null } = {}) {
     currentPatientId = patientId;
     clearGenerator();
     const patient = patientId ? getPatient(patientId) : null;
-    $("#evolutionDate").value = localISO();
+    editingEvolutionId = evolution ? evolution.id : null;
+    editingOriginalPendings = new Set();
+    $("#evolutionDate").value = evolution ? evolution.date : localISO();
     EvoForm.resetPendings();
 
     examRepeatSource = null;
@@ -1069,20 +1132,65 @@
     repeatButton.disabled = true;
     repeatButton.textContent = "Repetir exame da última evolução";
 
-    loadStableFields(patient);
+    loadStableFields(patient, evolution ? { beforeDate: evolution.date } : {});
 
-    if (patient) {
+    if (patient && evolution) {
+      // Modo edição: o formulário completo é preenchido a partir do texto salvo da própria evolução.
+      const parsed = EvoForm.load(evolution.text);
+      parsed.pendencias.forEach(text => {
+        editingOriginalPendings.add(text.toLocaleLowerCase("pt-BR"));
+        const matches = patient.pendings.filter(item => item.text.toLocaleLowerCase("pt-BR") === text.toLocaleLowerCase("pt-BR"));
+        const match = matches.find(item => !item.done) || matches[0];
+        EvoForm.addPending(text, match ? { id: match.id } : {});
+      });
+      refreshStableStatus();
+    } else if (patient) {
       patient.pendings
         .filter(item => !item.done)
         .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
         .forEach(item => EvoForm.addPending(item.text, { id: item.id }));
     }
     EvoForm.addPending();
-    setupPreviousConducts(patient);
+    if (evolution) {
+      previousConductTexts = [];
+      $("#previousConducts").hidden = true;
+    } else {
+      setupPreviousConducts(patient);
+    }
 
-    $("#generatorContext").textContent = patient ? `Evolução destinada ao leito ${patient.bed}` : "Gerador independente — escolha o paciente ao salvar";
+    $("#generatorContext").textContent = evolution
+      ? `Editando a evolução de ${fmtDate(evolution.date)} — leito ${patient.bed}`
+      : patient ? `Evolução destinada ao leito ${patient.bed}` : "Gerador independente — escolha o paciente ao salvar";
+    renderGeneratorAbx();
     EvoForm.generate();
     showScreen("generator");
+    generatorDirty = false;
+  }
+
+  // ATB dentro do gerador: mesma interface da tela do paciente; o texto é regenerado a cada mudança.
+  function renderGeneratorAbx() {
+    const box = $("#generatorAbx");
+    const patient = getPatient(currentPatientId);
+    if (!box) return;
+    box.hidden = !patient || patient.status !== "active";
+    if (box.hidden) return;
+    const entries = antibioticEntries(patient, generatorDate());
+    $("#generatorAbxList").innerHTML = entries.length
+      ? entries.map(entry => `
+        <div class="gen-abx-item">
+          <span><strong>${escapeHTML(entry.name)}</strong> D${entry.day} (D${entry.base} ${escapeHTML(toShortDate(entry.start))})${escapeHTML(entry.note)}</span>
+          ${entry.note ? "" : `<span class="gen-abx-actions">
+            <button type="button" class="small secondary" data-gen-abx-end="${escapeHTML(entry.id)}" data-status="completed">Finalizar</button>
+            <button type="button" class="small secondary" data-gen-abx-end="${escapeHTML(entry.id)}" data-status="suspended">Suspender</button>
+          </span>`}
+        </div>`).join("")
+      : `<p class="muted-empty">Nenhum antibiótico em uso nesta data.</p>`;
+  }
+
+  function afterGeneratorAbxChange() {
+    renderGeneratorAbx();
+    EvoForm.generate();
+    generatorDirty = true;
   }
 
   // Linhas fixas no topo do texto: DIH e antibióticos calculados pela data da evolução.
@@ -1163,7 +1271,8 @@
       showToast(`Não há evolução nem prescrição de ${fmtDate(date)} para este leito.`);
       return;
     }
-    const last = ["masculina", "feminina", "outro"].includes(state.emailLast) ? state.emailLast : "masculina";
+    const wardDefault = { cmm: "masculina", cmf: "feminina" }[wardOfBed(patient.bed)];
+    const last = wardDefault || (["masculina", "feminina", "outro"].includes(state.emailLast) ? state.emailLast : "masculina");
     const option = (value, label, address) => `
       <label class="email-choice"><input type="radio" name="dest" value="${value}" ${last === value ? "checked" : ""}>
         <span><strong>${label}</strong>${address ? `<small>${escapeHTML(address)}</small>` : ""}</span></label>`;
@@ -1224,10 +1333,19 @@
 
   async function commitEvolution(patient, date, text) {
     // Uma evolução por paciente e por data: salvar de novo atualiza a existente (e suas condutas), sem duplicar.
-    const existing = patient.evolutions
+    let existing = patient.evolutions
       .filter(item => item.date === date)
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0] || null;
-    if (existing && !confirm(`Já existe uma evolução de ${fmtDate(date)} para o leito ${patient.bed}. Substituir o texto dela por este?`)) return null;
+    const own = editingEvolutionId ? patient.evolutions.find(item => item.id === editingEvolutionId) : null;
+    if (own) {
+      if (existing && existing.id !== own.id) {
+        if (!confirm(`Já existe uma evolução de ${fmtDate(date)} para o leito ${patient.bed}. Substituí-la por esta?`)) return null;
+        patient.evolutions = patient.evolutions.filter(item => item.id !== existing.id);
+        patient.condutas = patient.condutas.filter(item => !(item.source === "evolution" && item.evolutionId === existing.id));
+      }
+      own.date = date;
+      existing = own;
+    } else if (existing && !confirm(`Já existe uma evolução de ${fmtDate(date)} para o leito ${patient.bed}. Substituir o texto dela por este?`)) return null;
 
     const now = new Date().toISOString();
     let evolution = existing;
@@ -1252,6 +1370,7 @@
         }
         return;
       }
+      if (own && editingOriginalPendings.has(row.text.toLocaleLowerCase("pt-BR"))) return;
       const duplicate = patient.pendings.some(item => !item.done && item.text.toLocaleLowerCase("pt-BR") === row.text.toLocaleLowerCase("pt-BR"));
       if (!duplicate) patient.pendings.push({ id: uid(), text: row.text, done: false, createdAt: now, completedAt: null });
     });
@@ -1272,6 +1391,8 @@
     }
     const result = await commitEvolution(patient, date, text);
     if (!result) return;
+    editingEvolutionId = null;
+    generatorDirty = false;
 
     closeModal();
     currentPatientId = patient.id;
@@ -1342,7 +1463,7 @@
 
   function buildHandoff() {
     const today = localISO();
-    const patients = state.beds.map(bed => activePatients().find(item => item.bed === bed)).filter(Boolean);
+    const patients = bedsOfWard(currentWard()).map(bed => activePatients().find(item => item.bed === bed)).filter(Boolean);
     if (!patients.length) return "";
     const blocks = patients.map(patient => {
       const last = latestEvolution(patient);
@@ -1477,9 +1598,12 @@
     $("#stableChips").textContent = present.length ? present.join(" · ") : "Nenhum campo preenchido";
   }
 
-  function loadStableFields(patient) {
+  function loadStableFields(patient, { beforeDate = null } = {}) {
     stableBaseline = null;
-    const last = patient ? latestEvolution(patient) : null;
+    const last = !patient ? null : beforeDate
+      ? [...patient.evolutions].filter(item => String(item.text || "").trim() && item.date < beforeDate)
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0] || null
+      : latestEvolution(patient);
     if (last) {
       const parsed = EvoForm.parse(last.text);
       const complementary = parsed.complementaryFields;
@@ -1538,6 +1662,15 @@
       : `<p class="muted-empty">Ainda não há evolução registrada. A ficha é montada a partir da última evolução.</p>`;
   }
 
+  // A ordem arrastada vale só para os leitos visíveis; os demais (vagos, outras alas) mantêm a posição.
+  function applyVisibleOrder(order) {
+    const set = new Set(order);
+    const slots = state.beds.map((bed, index) => (set.has(bed) ? index : -1)).filter(index => index >= 0);
+    const next = [...state.beds];
+    slots.forEach((slot, index) => { next[slot] = order[index]; });
+    return next;
+  }
+
   function bindBedReorder() {
     const grid = $("#bedGrid");
     let drag = null;
@@ -1554,8 +1687,9 @@
       drag = null;
       if (!commit) { renderHome(); return; }
       const order = [...grid.querySelectorAll(".bed-card")].map(item => item.dataset.bed);
-      if (order.join("\u0000") === state.beds.join("\u0000")) return;
-      state.beds = order;
+      const next = applyVisibleOrder(order);
+      if (next.join("\u0000") === state.beds.join("\u0000")) return;
+      state.beds = next;
       try {
         await persist();
         showToast("Ordem dos leitos salva.");
@@ -1602,10 +1736,12 @@
       if (!delta) return;
       event.preventDefault();
       const bed = handle.closest(".bed-card").dataset.bed;
-      const from = state.beds.indexOf(bed);
+      const visible = [...grid.querySelectorAll(".bed-card")].map(item => item.dataset.bed);
+      const from = visible.indexOf(bed);
       const to = from + delta;
-      if (from < 0 || to < 0 || to >= state.beds.length) return;
-      [state.beds[from], state.beds[to]] = [state.beds[to], state.beds[from]];
+      if (from < 0 || to < 0 || to >= visible.length) return;
+      [visible[from], visible[to]] = [visible[to], visible[from]];
+      state.beds = applyVisibleOrder(visible);
       try { await persist(); } catch (_) { showToast("Não foi possível salvar a ordem dos leitos."); }
       renderHome();
       [...grid.querySelectorAll(".bed-card")].find(item => item.dataset.bed === bed)?.querySelector(".bed-handle")?.focus();
@@ -1619,6 +1755,7 @@
       if (!bed) throw new Error("Informe a identificação do leito.");
       if (state.beds.some(item => item.toLowerCase() === bed.toLowerCase())) throw new Error("Este leito já está cadastrado.");
       state.beds.push(bed);
+      state.homeWard = wardOfBed(bed);
       await persist();
       closeModal();
       renderHome();
@@ -1658,7 +1795,9 @@
           rxEmail: typeof payload.state.rxEmail === "string" ? payload.state.rxEmail : undefined,
           emailClinics: payload.state.emailClinics && typeof payload.state.emailClinics === "object" ? payload.state.emailClinics : undefined,
           emailLast: typeof payload.state.emailLast === "string" ? payload.state.emailLast : undefined,
-          rxSeedVersion: Number.isInteger(payload.state.rxSeedVersion) ? payload.state.rxSeedVersion : undefined
+          rxSeedVersion: Number.isInteger(payload.state.rxSeedVersion) ? payload.state.rxSeedVersion : undefined,
+          wardsSeeded: payload.state.wardsSeeded === true ? true : undefined,
+          homeWard: typeof payload.state.homeWard === "string" ? payload.state.homeWard : undefined
         });
         await persist();
         currentPatientId = null;
@@ -1759,7 +1898,7 @@
     });
   }
 
-  function addPatientAntibiotic(patient) {
+  function addPatientAntibiotic(patient, afterChange = null) {
     showModal("Adicionar antibioticoterapia", `
       <label>Antibiótico padronizado<select name="standard"><option value="">Selecione...</option>${ANTIBIOTICS.map(item => `<option value="${escapeHTML(item)}">${escapeHTML(item)}</option>`).join("")}</select></label>
       <label>Ou antibiótico não padronizado<input name="custom" maxlength="100" placeholder="Digite o nome, se não estiver na lista"></label>
@@ -1777,11 +1916,12 @@
       closeModal();
       renderPatient(patient);
       renderHome();
+      afterChange?.();
       showToast(`${name} registrado.`);
     });
   }
 
-  async function endAntibiotic(patient, id, status) {
+  async function endAntibiotic(patient, id, status, afterChange = null) {
     const item = (patient.antibiotics || []).find(entry => entry.id === id);
     if (!item || item.status !== "active") return;
 
@@ -1797,6 +1937,7 @@
     await persist();
     renderPatient(patient);
     renderHome();
+    afterChange?.();
     showToast(`${item.name}: ${label} e registrado no histórico.`);
   }
 
@@ -1810,7 +1951,30 @@
 
   function bindEvents() {
     $("#addBedButton").addEventListener("click", addBed);
+    $("#wardTabs").addEventListener("click", async event => {
+      const tab = event.target.closest("[data-ward]");
+      if (!tab) return;
+      state.homeWard = tab.dataset.ward;
+      persist().catch(() => {});
+      renderHome();
+    });
+    $("#vacantGrid").addEventListener("click", async event => {
+      const remove = event.target.closest("[data-remove-bed]");
+      if (remove) {
+        const bed = remove.dataset.removeBed;
+        if (!confirm(`Remover o leito ${bed} da tela inicial?`)) return;
+        state.beds = state.beds.filter(item => item !== bed);
+        await persist();
+        renderHome();
+        return;
+      }
+      const open = event.target.closest("[data-vacant-bed]");
+      if (open) createPatient(open.dataset.vacantBed);
+    });
     $("#generatorBackButton").addEventListener("click", () => {
+      if (generatorDirty && !confirm("Sair sem salvar? As alterações desta evolução serão perdidas.")) return;
+      generatorDirty = false;
+      editingEvolutionId = null;
       const patient = getPatient(currentPatientId);
       if (patient) openPatient(patient.id);
       else {
@@ -1838,8 +2002,8 @@
         .filter(item => item.date === localISO())
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
       if (today) {
-        showToast("Já existe evolução de hoje — edite o texto dela aqui.");
-        editEvolution(patient, today);
+        showToast("Já existe evolução de hoje — abrindo para editar.");
+        openGenerator(patient.id, { evolution: today });
         return;
       }
       openGenerator(patient.id);
@@ -1871,6 +2035,19 @@
     setupCollapsibleSections();
     setupStableBadges();
     $("#noteForm").addEventListener("input", refreshStableStatus);
+    $("#noteForm").addEventListener("input", markDirty);
+    $("#noteForm").addEventListener("change", markDirty);
+    ["#examNormalButton", "#examRepeatButton", "#useConductsButton", "#addPending"].forEach(selector => $(selector)?.addEventListener("click", markDirty));
+    $("#evolutionDate").addEventListener("change", renderGeneratorAbx);
+    $("#generatorAddAbx")?.addEventListener("click", () => {
+      const patient = getPatient(currentPatientId);
+      if (patient?.status === "active") addPatientAntibiotic(patient, afterGeneratorAbxChange);
+    });
+    $("#generatorAbxList")?.addEventListener("click", event => {
+      const button = event.target.closest("[data-gen-abx-end]");
+      const patient = getPatient(currentPatientId);
+      if (button && patient) endAntibiotic(patient, button.dataset.genAbxEnd, button.dataset.status, afterGeneratorAbxChange);
+    });
 
     $("#handoffButton").addEventListener("click", showHandoff);
     $("#saveCopyButton").addEventListener("click", saveAndCopy);
@@ -1924,7 +2101,7 @@
       );
       let migrated = false;
       if (saved && Array.isArray(saved.beds) && Array.isArray(saved.patients)) {
-        migrated = saved.patients.some(patient => !Array.isArray(patient.condutas) || !Array.isArray(patient.antibiotics));
+        migrated = !saved.wardsSeeded || saved.patients.some(patient => !Array.isArray(patient.condutas) || !Array.isArray(patient.antibiotics));
         state = normalizeState(saved);
       }
 
