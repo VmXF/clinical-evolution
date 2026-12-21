@@ -736,10 +736,109 @@ function applyExam(values = {}, observations = {}) {
   generateNote();
 }
 
+
+// Carrega no formulário o conteúdo de uma evolução já salva (modo edição): o texto é a fonte única.
+function splitTopLevel(text, separator) {
+  const parts = [];
+  let depth = 0, current = "";
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (char === "(") depth++;
+    if (char === ")") depth = Math.max(0, depth - 1);
+    if (depth === 0 && text.startsWith(separator, index)) {
+      parts.push(current);
+      current = "";
+      index += separator.length - 1;
+      continue;
+    }
+    current += char;
+  }
+  parts.push(current);
+  return parts.map(item => item.trim()).filter(Boolean);
+}
+
+function loadEvolutionText(text) {
+  const parsed = parseEvolutionText(text);
+  const fields = { ...parsed.fields };
+  const set = (name, fieldValue) => {
+    const field = form.elements.namedItem(name);
+    if (field && "value" in field) field.value = fieldValue || "";
+  };
+  Object.entries(fields).forEach(([name, fieldValue]) => set(name, fieldValue));
+
+  // Últimas 24 horas
+  const ranges = { PAS: ["pas", "mmHg"], PAD: ["pad", "mmHg"], FC: ["fc", "bpm"], "SpO₂": ["spo2", "%"], Temp: ["temp", "°C"] };
+  const plain = { "Débito urinário": "debitoUrinario", Drenos: "drenos", "Outros débitos": "outrosDebitos", "Intercorrências": "intercorrencias" };
+  parsed.last24.forEach(line => {
+    const index = line.indexOf(": ");
+    const label = line.slice(0, index);
+    const body = line.slice(index + 2);
+    if (ranges[label]) {
+      const [base, unit] = ranges[label];
+      const cleaned = body.endsWith(unit) ? body.slice(0, -unit.length) : body;
+      const [min, max] = cleaned.split("-");
+      set(`${base}Min`, (min || "").trim());
+      set(`${base}Max`, (max || "").trim());
+    } else if (plain[label]) set(plain[label], body);
+  });
+  set("subjetivo", parsed.subjetivo);
+
+  // Sinais vitais do exame
+  const vitalLine = parsed.examLines.find(line => line.startsWith("Sinais vitais: "));
+  if (vitalLine) {
+    vitalLine.slice("Sinais vitais: ".length).split(/;\s*/).forEach(part => {
+      let match;
+      if ((match = part.match(/^PA (\S+)x(\S+) mmHg$/))) { set("vsPas", match[1]); set("vsPad", match[2]); }
+      else if ((match = part.match(/^PAS (\S+) mmHg$/))) set("vsPas", match[1]);
+      else if ((match = part.match(/^PAD (\S+) mmHg$/))) set("vsPad", match[1]);
+      else if ((match = part.match(/^FC (\S+) bpm$/))) set("vsFc", match[1]);
+      else if ((match = part.match(/^FR (\S+) irpm$/))) set("vsFr", match[1]);
+      else if ((match = part.match(/^SpO₂ (\S+)%$/))) set("vsSpo2", match[1]);
+      else if ((match = part.match(/^Tax (\S+) °C$/))) set("vsTax", match[1]);
+      else if ((match = part.match(/^HGT (\S+) mg\/dL$/))) set("vsHgt", match[1]);
+    });
+  }
+  applyExam(parsed.exam.values, parsed.exam.observations);
+
+  // Exames de hoje
+  const used = new Set();
+  const others = [];
+  splitTopLevel(parsed.complementaryFields.labs, " / ").forEach(item => {
+    const leuco = item.match(/^Leuco(?: (.*?))?(?: \((.*)\))?$/);
+    if (leuco && !used.has("leuco") && (leuco[1] || leuco[2])) {
+      used.add("leuco");
+      set("lab_leuco", leuco[1] || "");
+      set("lab_leucoDif", leuco[2] || "");
+      return;
+    }
+    const field = labFields.find(([key, label]) => key !== "leucoDif" && item.startsWith(`${label} `));
+    if (field && !used.has(field[0])) {
+      used.add(field[0]);
+      set(`lab_${field[0]}`, item.slice(field[1].length + 1).trim());
+    } else others.push(item);
+  });
+  set("labOutros", others.join(" / "));
+  // Se a reorganização por campos mudaria o texto original (ordem diferente), preserva o texto exato em "Outros".
+  const originalLabs = parsed.complementaryFields.labs;
+  if (originalLabs && labsLine() !== `Laboratoriais: ${originalLabs}`) {
+    labFields.forEach(([key]) => set(`lab_${key}`, ""));
+    set("labOutros", originalLabs.replace(/\s*\n\s*/g, " / "));
+  }
+  set("labsAnteriores", parsed.complementaryFields.labsPrev);
+  set("imagem", parsed.complementaryFields.imagem);
+  set("imagemAnteriores", parsed.complementaryFields.imagemPrev);
+
+  set("impressao", parsed.impressao);
+  set("conduta", parsed.condutas.join("\n"));
+  generateNote();
+  return parsed;
+}
+
 window.EvoForm = {
   generate: generateNote,
   reset: resetForm,
   parse: parseEvolutionText,
+  load: loadEvolutionText,
   annotateDevices,
   roll: rollExamHistory,
   setFields: setFormFields,
