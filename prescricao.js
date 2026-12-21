@@ -167,6 +167,7 @@
   const byDateDesc = (a, b) => String(b.date).localeCompare(String(a.date)) || String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
 
   function findRx(p, date) {
+    if (!Array.isArray(p.prescriptions)) p.prescriptions = [];
     return p.prescriptions.filter(item => item.date === date).sort(byDateDesc)[0] || null;
   }
 
@@ -197,10 +198,13 @@
   async function commit() {
     clearTimeout(saveTimer);
     const p = patient();
+    if (!Array.isArray(p.prescriptions)) p.prescriptions = [];
     if (!p.prescriptions.includes(draft)) p.prescriptions.push(draft);
     draft.updatedAt = new Date().toISOString();
     p.updatedAt = draft.updatedAt;
     await bridge().persist();
+    const label = $("#rxSaveState");
+    if (label) label.textContent = `✓ Salvo automaticamente às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
   }
 
   function scheduleCommit() {
@@ -642,12 +646,14 @@
   }
 
   /* ----- Entrada e eventos ----- */
-  async function open(id) {
+  async function open(id, date = bridge().localISO()) {
     patientId = id;
     const p = patient();
     if (!p) return;
     if (ensureLibrary()) bridge().persist().catch(() => {});
-    loadDraft(bridge().localISO());
+    const label = $("#rxSaveState");
+    if (label) label.textContent = "Salva automaticamente a cada alteração";
+    loadDraft(date);
     fillHeader();
     render();
     bridge().showScreen("prescription");
@@ -658,6 +664,64 @@
     if (!button) return;
     const today = bridge().localISO();
     button.textContent = findRx(p, today) ? "Prescrição de hoje ✓" : "Prescrição";
+    renderHistory(p);
+  }
+
+  /* ----- Histórico de prescrições (tela do paciente) ----- */
+  function renderHistory(p) {
+    const list = $("#rxHistoryList");
+    if (!list) return;
+    const today = bridge().localISO();
+    const all = [...(p.prescriptions || [])].sort(byDateDesc);
+    const meta = $("#rxHistoryMeta");
+    if (meta) meta.textContent = all.length ? `${all.length} ${all.length === 1 ? "prescrição" : "prescrições"}` : "Nenhuma prescrição";
+    list.innerHTML = all.length ? all.map(rx => `
+      <div class="rx-history-item">
+        <div>
+          <strong>${escapeHTML(bridge().fmtDate(rx.date))}${rx.date === today ? " · hoje" : ""}</strong>
+          <small>${rx.items.length} ${rx.items.length === 1 ? "item" : "itens"}${rx.setor ? ` · ${escapeHTML(rx.setor)}` : ""}</small>
+        </div>
+        <div class="rx-history-actions">
+          <button type="button" class="small secondary" data-rx-hist-view="${escapeHTML(rx.id)}">Ver</button>
+          <button type="button" class="small secondary" data-rx-hist-open="${escapeHTML(rx.id)}">${rx.date === today ? "Editar" : "Abrir"}</button>
+          ${rx.date === today ? "" : `<button type="button" class="small primary" data-rx-hist-base="${escapeHTML(rx.id)}">Usar hoje</button>`}
+        </div>
+      </div>`).join("") : `<p class="muted-empty">As prescrições salvas deste paciente aparecem aqui, por data.</p>`;
+  }
+
+  function viewRx(p, rx) {
+    const body = BLOCKS.map(block => {
+      const items = rx.items.filter(item => item.block === block.id);
+      if (!items.length) return "";
+      return `<p class="rx-pick-group">${escapeHTML(block.title)}</p>` + items.map(item => `
+        <div class="rx-lib-row"><div><strong>${escapeHTML(displayName(item, p, rx.date))}</strong>${detailText(item) ? `<small>${escapeHTML(detailText(item))}</small>` : ""}</div></div>`).join("");
+    }).join("");
+    bridge().showModal(`Prescrição de ${bridge().fmtDate(rx.date)}`, `
+      ${rx.alergia ? `<p class="form-hint"><strong>Alergia:</strong> ${escapeHTML(rx.alergia)}</p>` : ""}
+      <div class="rx-lib-scroll">${body || `<p class="muted-empty">Sem itens.</p>`}</div>`, async () => {
+      bridge().closeModal();
+    }, "Fechar");
+  }
+
+  // Cria (ou atualiza) a prescrição de hoje a partir de uma antiga, para não refazer do zero.
+  async function useAsBase(p, rx) {
+    const today = bridge().localISO();
+    const existing = findRx(p, today);
+    if (existing && existing.items.length &&
+      !confirm(`Já existe prescrição de hoje com ${existing.items.length} item(ns). Substituir os itens dela pelos da prescrição de ${bridge().fmtDate(rx.date)}?`)) return;
+    patientId = p.id;
+    ensureLibrary();
+    const target = existing || makeDraft(p, today);
+    target.items = rx.items.map(item => ({ ...item, id: bridge().uid(), fromId: item.id }));
+    target.baseline = rx.items.map(item => ({ ...item }));
+    target.baselineDate = rx.date;
+    if (!target.alergia && rx.alergia) target.alergia = rx.alergia;
+    draft = target;
+    await commit();
+    fillHeader();
+    render();
+    bridge().showScreen("prescription");
+    bridge().showToast(`Prescrição de hoje criada a partir da de ${bridge().fmtDate(rx.date)}. Confira o que mudou.`);
   }
 
   function bind() {
@@ -669,6 +733,26 @@
         return;
       }
       open(p.id);
+    });
+    $("#rxHistoryList")?.addEventListener("click", event => {
+      const p = bridge().getPatient(bridge().currentPatientId);
+      if (!p) return;
+      const find = id => (p.prescriptions || []).find(item => item.id === id);
+      const view = event.target.closest("[data-rx-hist-view]");
+      const openBtn = event.target.closest("[data-rx-hist-open]");
+      const base = event.target.closest("[data-rx-hist-base]");
+      if (view) { const rx = find(view.dataset.rxHistView); if (rx) viewRx(p, rx); }
+      else if (openBtn) {
+        const rx = find(openBtn.dataset.rxHistOpen);
+        if (!rx) return;
+        if (p.status !== "active") { viewRx(p, rx); return; }
+        open(p.id, rx.date);
+      } else if (base) {
+        const rx = find(base.dataset.rxHistBase);
+        if (!rx) return;
+        if (p.status !== "active") { bridge().showToast("Este paciente está arquivado. Reative-o para prescrever."); return; }
+        useAsBase(p, rx).catch(error => bridge().showToast(error.message || "Não foi possível copiar a prescrição."));
+      }
     });
     $("#rxBackButton").addEventListener("click", async () => {
       if (saveTimer) await commit().catch(() => {});
