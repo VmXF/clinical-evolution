@@ -630,7 +630,7 @@
     const prepared = await prepareExport();
     if (!prepared) return;
     const result = await window.DocxExport.deliver(prepared.blob, prepared.name);
-    bridge().showToast(result === "shared" ? "Prescrição enviada ao compartilhamento." : result === "downloaded" ? "Prescrição baixada (.xlsx)." : "Prescrição salva no app.");
+    bridge().showToast({ shared: "Prescrição enviada ao compartilhamento.", downloaded: "Prescrição baixada (.xlsx).", folder: "Prescrição salva na pasta escolhida.", picked: "Prescrição salva (.xlsx).", cancelled: "Exportação cancelada." }[result] || "Prescrição exportada.");
     render();
   }
 
