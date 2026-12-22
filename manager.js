@@ -6,6 +6,7 @@
   const STORE_NAME = "app";
   const STATE_KEY = "state";
   const BACKUP_HANDLE_KEY = "external-backup-file-handle";
+  const EXPORT_DIR_KEY = "export-folder-handle";
   const DEFAULT_BEDS = ["101", "102", "103"];
   const WARDS = [
     { id: "cmm", label: "CMM", title: "Clínica Médica Masculina", from: 401, to: 430 },
@@ -1310,21 +1311,40 @@
       if (dest === "outro") state.rxEmail = address;
       persist().catch(() => {});
       closeModal();
-      const probe = files.map(item => new File([item.blob], item.name, { type: item.blob.type }));
-      const nativeShare = Boolean(navigator.canShare && navigator.canShare({ files: probe }));
-      try {
-        await navigator.clipboard.writeText(address);
-        if (nativeShare) showToast(`E-mail copiado (${address}). Cole no campo "Para".`);
-      } catch (_) { /* sem permissão de área de transferência */ }
-      if (nativeShare) {
-        await DocxExport.deliverMany(files, { title: subject, text: body });
-      } else {
-        await DocxExport.deliverMany(files);
-        const list = files.map(item => item.name).join(", ");
-        window.location.href = `mailto:${encodeURIComponent(address)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${body}\n\nAnexe o(s) arquivo(s) baixado(s): ${list}`)}`;
-        showToast("Arquivo(s) baixado(s). Anexe ao e-mail que foi aberto.");
+      const mailto = `mailto:${encodeURIComponent(address).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${body}\n\nArquivo(s) para anexar: ${files.map(item => item.name).join(", ")}`)}`;
+      const mode = delivery_mode();
+      // 1) Compartilhamento do sistema, se o navegador aceitar estes arquivos (o Chrome costuma recusar .docx/.xlsx).
+      if (mode === "share") {
+        const probe = files.map(item => new File([item.blob], item.name, { type: item.blob.type }));
+        if (navigator.canShare && navigator.canShare({ files: probe })) {
+          navigator.clipboard?.writeText(address).catch(() => {});
+          const result = await DocxExport.shareFiles(probe, { title: subject, text: body });
+          if (result === "shared") { showToast(`Compartilhado. E-mail copiado (${address}): cole em "Para".`); return; }
+          if (result === "cancelled") return;
+        }
       }
+      // 2) Salva os arquivos (pasta fixa, perguntar ou downloads) e oferece o botão para abrir o e-mail já preenchido.
+      const saveMode = mode === "share" ? (DocxExport.supportsDirectory() ? "ask" : "download") : mode;
+      const saved = await DocxExport.saveFiles(files, saveMode);
+      if (saved === "cancelled") return;
+      showEmailReady({ address, mailto, files, saved });
     }, "Enviar");
+  }
+
+  const delivery_mode = () => state.exportMode || "share";
+
+  // Passo final do envio: arquivos já salvos; um toque abre o Gmail com destinatário, assunto e texto preenchidos.
+  function showEmailReady({ address, mailto, files, saved }) {
+    const where = saved === "folder" || saved === "picked"
+      ? `Salvos${DocxExport.lastSaved.folder ? ` na pasta <strong>${escapeHTML(DocxExport.lastSaved.folder)}</strong>` : " no local escolhido"}.`
+      : "Baixados para a pasta de downloads do celular.";
+    showModal("Arquivos prontos para anexar", `
+      <p>${where}</p>
+      <ul class="email-files">${files.map(item => `<li>${escapeHTML(item.name)}</li>`).join("")}</ul>
+      <p class="form-hint">1. Toque em <strong>Abrir e-mail</strong>: o destinatário (${escapeHTML(address)}), o assunto e o texto já vêm preenchidos.<br>2. No e-mail, toque no clipe, escolha <em>Arquivos</em> e selecione os arquivos acima (aparecem em "Recentes" ou na pasta salva).</p>
+      <a class="email-open-link" href="${escapeHTML(mailto)}">Abrir e-mail</a>`, async () => {
+      closeModal();
+    }, "Fechar");
   }
 
   function docxFileName(patient, date) {
@@ -1405,6 +1425,8 @@
     const parts = [result.replaced ? "Evolução do dia atualizada" : "Evolução salva"];
     if (copied) parts.push("texto copiado");
     if (delivery === "shared") parts.push(".docx compartilhado");
+    else if (delivery === "folder") parts.push(`.docx salvo na pasta ${DocxExport.lastSaved.folder || "escolhida"}`);
+    else if (delivery === "picked") parts.push(".docx salvo");
     else if (delivery === "downloaded") parts.push(".docx baixado");
     if (result.conductCount) parts.push(`${result.conductCount} conduta(s) no histórico`);
     showToast(`${parts.join(" · ")}.`);
@@ -1797,6 +1819,7 @@
           emailLast: typeof payload.state.emailLast === "string" ? payload.state.emailLast : undefined,
           rxSeedVersion: Number.isInteger(payload.state.rxSeedVersion) ? payload.state.rxSeedVersion : undefined,
           wardsSeeded: payload.state.wardsSeeded === true ? true : undefined,
+          exportMode: state.exportMode,
           homeWard: typeof payload.state.homeWard === "string" ? payload.state.homeWard : undefined
         });
         await persist();
@@ -1949,7 +1972,58 @@
     });
   }
 
+  async function renderExportSettings() {
+    const mode = delivery_mode();
+    document.querySelectorAll('input[name="exportMode"]').forEach(input => { input.checked = input.value === mode; });
+    const supported = DocxExport.supportsDirectory();
+    const status = $("#exportFolderStatus");
+    $("#exportFolderButton").disabled = !supported;
+    document.querySelectorAll('input[name="exportMode"][value="folder"], input[name="exportMode"][value="ask"]').forEach(input => { input.disabled = !supported; });
+    let folder = null;
+    try { folder = await readAppValue(EXPORT_DIR_KEY); } catch (_) { folder = null; }
+    if (!supported) {
+      status.textContent = "Este navegador não permite escolher pastas; os arquivos serão baixados para Downloads.";
+      status.dataset.status = "off";
+    } else if (folder) {
+      status.textContent = `Pasta fixa: ${folder.name || "escolhida"}${mode === "folder" ? " (em uso)" : ""}.`;
+      status.dataset.status = mode === "folder" ? "active" : "pending";
+    } else {
+      status.textContent = "Nenhuma pasta fixa escolhida.";
+      status.dataset.status = "off";
+    }
+  }
+
+  function bindExportSettings() {
+    DocxExport.configureDelivery({ getMode: delivery_mode, getDir: () => readAppValue(EXPORT_DIR_KEY) });
+    document.querySelectorAll('input[name="exportMode"]').forEach(input => input.addEventListener("change", async () => {
+      if (!input.checked) return;
+      if (input.value === "folder" && !(await readAppValue(EXPORT_DIR_KEY).catch(() => null))) {
+        await chooseExportFolder();
+        return;
+      }
+      state.exportMode = input.value;
+      await persist();
+      renderExportSettings();
+    }));
+    $("#exportFolderButton").addEventListener("click", chooseExportFolder);
+    renderExportSettings();
+  }
+
+  async function chooseExportFolder() {
+    try {
+      const handle = await window.showDirectoryPicker({ id: "minha-enfermaria-export", mode: "readwrite" });
+      await writeAppValue(EXPORT_DIR_KEY, handle);
+      state.exportMode = "folder";
+      await persist();
+      showToast(`Pasta escolhida: ${handle.name}.`);
+    } catch (error) {
+      if (!error || error.name !== "AbortError") showToast("Não foi possível escolher a pasta neste navegador.");
+    }
+    renderExportSettings();
+  }
+
   function bindEvents() {
+    bindExportSettings();
     $("#addBedButton").addEventListener("click", addBed);
     $("#wardTabs").addEventListener("click", async event => {
       const tab = event.target.closest("[data-ward]");
