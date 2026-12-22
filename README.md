@@ -93,3 +93,10 @@ A biblioteca sugerida inclui tipos de dieta, medicações comuns de enfermaria, 
 - **Sair sem salvar:** a evolução só é gravada ao tocar em "Salvar e copiar" ou "Salvar e exportar .docx"; sair do formulário com alterações pede confirmação. A prescrição salva sozinha a cada alteração.
 - **ATB no gerador:** adicionar, finalizar ou suspender antibiótico direto no formulário; o texto da evolução é atualizado na hora.
 - **Prescrições (tela do paciente):** lista por data, com "Ver", "Abrir/Editar" e "Usar hoje" (cria a prescrição de hoje a partir de uma antiga).
+
+
+## Salvar arquivos e enviar por e-mail (v27)
+
+- O Chrome normalmente **não aceita .docx/.xlsx no compartilhamento do sistema**, e um link `mailto:` não anexa arquivos. Por isso o envio por e-mail funciona assim: o app salva os arquivos e mostra o botão **Abrir e-mail**, que abre o Gmail com destinatário, assunto e texto preenchidos; você anexa os arquivos pelo clipe.
+- Em *Backup e configurações → Onde salvar os arquivos exportados* há quatro modos: **Padrão** (compartilhar se o celular aceitar; senão baixa), **Perguntar** a cada vez, **Pasta fixa** (escolhida uma vez) e **Baixar direto**. Vale para a evolução (.docx), a prescrição (.xlsx) e o envio por e-mail.
+- Escolher pasta depende do Chrome (File System Access). No Android não é possível escolher a pasta Downloads inteira: crie uma pasta própria.
