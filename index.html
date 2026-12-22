@@ -71,6 +71,19 @@
               <input id="restoreInput" type="file" accept="application/json,.json" hidden>
             </div>
 
+            <section class="backup-panel export-panel" aria-label="Salvar arquivos exportados">
+              <h3>Onde salvar os arquivos exportados (.docx e .xlsx)</h3>
+              <label class="export-opt"><input type="radio" name="exportMode" value="share"> <span><b>Padrão</b> — tenta o compartilhamento do celular; se não aceitar o arquivo, baixa para Downloads</span></label>
+              <label class="export-opt"><input type="radio" name="exportMode" value="ask"> <span><b>Perguntar</b> onde salvar a cada exportação</span></label>
+              <label class="export-opt"><input type="radio" name="exportMode" value="folder"> <span><b>Pasta fixa</b> — tudo salvo na mesma pasta que você escolher</span></label>
+              <label class="export-opt"><input type="radio" name="exportMode" value="download"> <span><b>Baixar direto</b> para Downloads</span></label>
+              <div class="backup-actions">
+                <button id="exportFolderButton" class="secondary" type="button">Escolher pasta fixa</button>
+              </div>
+              <p id="exportFolderStatus" class="backup-status" data-status="off"></p>
+              <p class="hint">Dica: crie uma pasta (ex.: "Minha Enfermaria" em Documentos) e escolha-a aqui. O Android não permite escolher a pasta Downloads inteira. Este recurso depende do Chrome.</p>
+            </section>
+
             <section class="backup-panel" aria-label="Proteção e backup dos dados">
               <h3>Backup externo automático</h3>
               <p class="hint">Escolha um arquivo JSON em uma pasta do celular. O aplicativo atualizará esse arquivo após cada alteração enquanto a permissão estiver ativa. Ao reabrir o PWA, o Chrome pode exigir nova autorização pelo botão abaixo.</p>
