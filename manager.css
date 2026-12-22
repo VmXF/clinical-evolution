@@ -452,3 +452,9 @@ section.collapsible.collapsed{padding-top:14px;padding-bottom:14px}
 .rx-history-item small{display:block;color:var(--muted,#64748b);font-size:.78rem}
 .rx-history-actions{display:flex;gap:6px;flex-wrap:wrap}
 .rx-save-state{margin:2px 0 10px;font-size:.78rem;color:var(--muted,#64748b)}
+
+/* Salvar arquivos exportados / e-mail pronto */
+.export-opt{display:flex;gap:12px;align-items:flex-start;padding:10px 4px;min-height:44px;margin:0;font-weight:500}
+.export-opt input{width:20px;height:20px;margin:2px 0 0;flex:none}
+.email-files{margin:6px 0 10px;padding-left:20px;font-size:.88rem;word-break:break-word}
+.email-open-link{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:14px;background:var(--brand,#0f766e);color:#fff;font-weight:700;text-decoration:none;margin:8px 0}
