@@ -318,18 +318,23 @@
     return String(name).replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim();
   }
 
-  // Abre o compartilhamento do sistema (Drive, Docs, e-mail…); sem suporte, baixa o arquivo.
-  async function deliver(blob, fileName, options = {}) {
-    const name = safeFileName(fileName);
-    const file = new File([blob], name, { type: blob.type || DOCX_MIME });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: options.title || name, ...(options.text ? { text: options.text } : {}) });
-        return "shared";
-      } catch (error) {
-        if (error && error.name === "AbortError") return "cancelled";
-      }
-    }
+  /* ----- Entrega dos arquivos -----
+   * Modos (configurados em "Backup e configurações"):
+   *  share    compartilhamento do sistema, quando o navegador aceita o tipo de arquivo; senão baixa (padrão)
+   *  ask      pergunta onde salvar a cada exportação
+   *  folder   grava numa pasta fixa escolhida uma vez
+   *  download baixa direto para a pasta de downloads do navegador
+   * O Chrome costuma NÃO aceitar .docx/.xlsx no compartilhamento do sistema; por isso a gravação em pasta existe. */
+  const delivery = { getMode: () => "share", getDir: async () => null };
+  const lastSaved = { folder: "" };
+  const supportsDirectory = () => typeof window.showDirectoryPicker === "function";
+  const supportsSavePicker = () => typeof window.showSaveFilePicker === "function";
+
+  function configureDelivery(config) {
+    Object.assign(delivery, config);
+  }
+
+  function downloadOne(blob, name) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -338,33 +343,87 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    return "downloaded";
   }
 
-  // Entrega vários arquivos de uma vez (um único e-mail/compartilhamento). Sem compartilhamento nativo, baixa um a um.
-  async function deliverMany(items, options = {}) {
+  async function writeInto(directory, files) {
+    for (const file of files) {
+      const handle = await directory.getFileHandle(file.name, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(file);
+      await writable.close();
+    }
+    lastSaved.folder = directory.name || "";
+  }
+
+  // Grava segundo o modo escolhido. Retorna "folder" | "picked" | "downloaded" | "cancelled".
+  async function saveFiles(items, mode) {
     const files = items.map(item => new File([item.blob], safeFileName(item.name), { type: item.blob.type || DOCX_MIME }));
-    if (navigator.canShare && navigator.canShare({ files })) {
-      try {
-        await navigator.share({ files, title: options.title || files[0].name, ...(options.text ? { text: options.text } : {}) });
-        return "shared";
-      } catch (error) {
-        if (error && error.name === "AbortError") return "cancelled";
+    try {
+      if (mode === "folder" && supportsDirectory()) {
+        const directory = await delivery.getDir();
+        if (directory) {
+          let permission = await directory.queryPermission?.({ mode: "readwrite" });
+          if (permission !== "granted") permission = await directory.requestPermission?.({ mode: "readwrite" });
+          if (permission === "granted") {
+            await writeInto(directory, files);
+            return "folder";
+          }
+        }
       }
+      if (mode === "ask") {
+        if (files.length === 1 && supportsSavePicker()) {
+          const handle = await window.showSaveFilePicker({ suggestedName: files[0].name });
+          const writable = await handle.createWritable();
+          await writable.write(files[0]);
+          await writable.close();
+          lastSaved.folder = "";
+          return "picked";
+        }
+        if (supportsDirectory()) {
+          const directory = await window.showDirectoryPicker({ mode: "readwrite" });
+          await writeInto(directory, files);
+          return "picked";
+        }
+      }
+    } catch (error) {
+      if (error && error.name === "AbortError") return "cancelled";
+      console.warn("Gravação direta falhou; usando download:", error);
     }
     for (const file of files) {
-      const url = URL.createObjectURL(file);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.name;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      await new Promise(resolve => setTimeout(resolve, 250));
+      downloadOne(file, file.name);
+      if (files.length > 1) await new Promise(resolve => setTimeout(resolve, 250));
     }
+    lastSaved.folder = "";
     return "downloaded";
   }
 
-  window.DocxExport = { createBlob, deliver, deliverMany, zip: zipFiles, config: DOCX_CONFIG };
+  async function shareFiles(files, options) {
+    if (!(navigator.canShare && navigator.canShare({ files }))) return null;
+    try {
+      await navigator.share({ files, title: options.title || files[0].name, ...(options.text ? { text: options.text } : {}) });
+      return "shared";
+    } catch (error) {
+      if (error && error.name === "AbortError") return "cancelled";
+      console.warn("Compartilhamento falhou:", error);
+      return null;
+    }
+  }
+
+  async function deliverMany(items, options = {}) {
+    const files = items.map(item => new File([item.blob], safeFileName(item.name), { type: item.blob.type || DOCX_MIME }));
+    const mode = options.mode || delivery.getMode() || "share";
+    if (mode === "share") {
+      const shared = await shareFiles(files, options);
+      if (shared) return shared;
+      return saveFiles(items, "download");
+    }
+    return saveFiles(items, mode);
+  }
+
+  const deliver = (blob, fileName, options = {}) => deliverMany([{ blob, name: fileName }], options);
+
+  window.DocxExport = {
+    createBlob, deliver, deliverMany, saveFiles, shareFiles, configureDelivery,
+    supportsDirectory, supportsSavePicker, lastSaved, zip: zipFiles, config: DOCX_CONFIG
+  };
 })();
