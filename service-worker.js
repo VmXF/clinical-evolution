@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "evolucao-clinica-offline-";
-const CACHE_NAME = `${CACHE_PREFIX}v27`;
+const CACHE_NAME = `${CACHE_PREFIX}v28`;
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -9,6 +9,8 @@ const APP_SHELL = [
   "./docx-export.js",
   "./xlsx-export.js",
   "./prescricao.js",
+  "./sync.js",
+  "./apps-script/Code.gs",
   "./manager.js",
   "./manifest.webmanifest",
   "./icon.svg",
