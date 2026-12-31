@@ -9,8 +9,8 @@
   const EXPORT_DIR_KEY = "export-folder-handle";
   const DEFAULT_BEDS = ["101", "102", "103"];
   const WARDS = [
-    { id: "cmm", label: "CMM", title: "Clínica Médica Masculina", from: 401, to: 430 },
-    { id: "cmf", label: "CMF", title: "Clínica Médica Feminina", from: 601, to: 630 }
+    { id: "cmm", label: "CMM", title: "Clínica Médica Masculina", from: 401, to: 431 },
+    { id: "cmf", label: "CMF", title: "Clínica Médica Feminina", from: 601, to: 631 }
   ];
   const wardOfBed = bed => {
     if (!/^\d+$/.test(String(bed))) return "outros";
@@ -192,9 +192,13 @@
       beds = beds.filter(bed => !DEFAULT_BEDS.includes(bed) || occupied.has(bed));
       seedBeds().forEach(bed => { if (!beds.includes(bed)) beds.push(bed); });
     }
+    if ((savedState.bedsVersion || 1) < 2) {
+      ["431", "631"].forEach(bed => { if (!beds.includes(bed)) beds.push(bed); });
+    }
     return {
       ...savedState,
       wardsSeeded: true,
+      bedsVersion: 2,
       emailClinics: { ...DEFAULT_CLINICS, ...(savedState.emailClinics || {}) },
       beds,
       patients: Array.isArray(savedState.patients) ? savedState.patients.map(normalizePatient) : []
@@ -618,7 +622,7 @@
     $("#vacantGrid").innerHTML = vacant.length
       ? vacant.map(bed => `<span class="vacant-chip"><button type="button" data-vacant-bed="${escapeHTML(bed)}">${escapeHTML(bed)}</button>${ward === "outros" ? `<button type="button" class="vacant-remove" data-remove-bed="${escapeHTML(bed)}" aria-label="Remover leito ${escapeHTML(bed)}">×</button>` : ""}</span>`).join("")
       : `<p class="muted-empty">Sem leitos vagos.</p>`;
-    vacantBox.open = wasOpen || !wardBeds.some(bed => activePatients().some(patient => patient.bed === bed));
+    vacantBox.open = wasOpen;
 
     const active = activePatients().filter(patient => wardOfBed(patient.bed) === ward);
     const allOpen = active.reduce((sum, patient) => sum + patient.pendings.filter(item => !item.done).length, 0);
@@ -644,6 +648,8 @@
 
   function renderArchivedPatients() {
     const archivedSection = $("#archivedPatients");
+    const folderWasOpen = Boolean(archivedSection.querySelector(".archive-folder")?.open);
+    const openMonths = new Set([...archivedSection.querySelectorAll(".archive-month[open]")].map(el => el.dataset.month));
     const archived = state.patients.filter(patient => patient.status === "archived");
     archivedSection.hidden = archived.length === 0;
     if (!archived.length) {
@@ -665,7 +671,7 @@
 
     const monthHTML = [...months.entries()]
       .sort(([a], [b]) => b.localeCompare(a))
-      .map(([monthKey, days], monthIndex) => {
+      .map(([monthKey, days]) => {
         const monthLabel = monthKey === "0000-00" ? "Data de alta não informada" : monthFolderLabel(monthKey);
         const count = [...days.values()].reduce((sum, patients) => sum + patients.length, 0);
         const dayHTML = [...days.entries()]
@@ -683,15 +689,17 @@
                 </div>`).join("")}</div>
             </section>`).join("");
         return `
-          <details class="archive-month" ${monthIndex === 0 ? "open" : ""}>
+          <details class="archive-month" data-month="${monthKey}" ${openMonths.has(monthKey) ? "open" : ""}>
             <summary><span>${escapeHTML(monthLabel)}</span><small>${count} registro(s)</small></summary>
             <div class="archive-month-content">${dayHTML}</div>
           </details>`;
       }).join("");
 
     archivedSection.innerHTML = `
-      <div class="archive-folder-heading"><h2>Altas</h2><span>${archived.length} registro(s)</span></div>
-      <div class="archive-months">${monthHTML}</div>`;
+      <details class="archive-folder" ${folderWasOpen ? "open" : ""}>
+        <summary class="archive-folder-heading"><h2>Altas</h2><span>${archived.length} registro(s)</span></summary>
+        <div class="archive-months">${monthHTML}</div>
+      </details>`;
 
     archivedSection.querySelectorAll("[data-patient-id]").forEach(button => {
       button.addEventListener("click", () => openPatient(button.dataset.patientId));
@@ -913,7 +921,7 @@
     if (!patient) return;
     currentPatientId = patient.id;
     const sheet = $("#patientSheet");
-    if (sheet) sheet.open = true;
+    if (sheet) sheet.open = false;
     ["#antibioticSection", "#evolutionSection", "#conductSection", ".pending-collapsible"].forEach(selector => {
       const section = $(selector);
       if (section) section.open = false;
@@ -2184,7 +2192,7 @@
       );
       let migrated = false;
       if (saved && Array.isArray(saved.beds) && Array.isArray(saved.patients)) {
-        migrated = !saved.wardsSeeded || saved.patients.some(patient => !Array.isArray(patient.condutas) || !Array.isArray(patient.antibiotics));
+        migrated = !saved.wardsSeeded || saved.bedsVersion !== 2 || saved.patients.some(patient => !Array.isArray(patient.condutas) || !Array.isArray(patient.antibiotics));
         state = normalizeState(saved);
       }
 
