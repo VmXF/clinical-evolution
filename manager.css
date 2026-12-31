@@ -464,3 +464,16 @@ section.collapsible.collapsed{padding-top:14px;padding-bottom:14px}
 .sync-status[data-kind="error"]{color:#b42318}
 .sync-panel .sync-field{display:block;margin:0 0 10px;font-size:.85rem}
 .sync-panel .sync-field input{display:block;width:100%;margin-top:4px;padding:10px;border:1px solid #d0d5dd;border-radius:10px;font:inherit;box-sizing:border-box}
+
+/* Configurações enxutas e blocos recolhidos */
+.sub-drawer{margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+.sub-drawer>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 15px;cursor:pointer;font-weight:700}
+.sub-drawer>summary::-webkit-details-marker{display:none}
+.sub-drawer>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s;margin:0 3px 3px 6px}
+.sub-drawer[open]>summary::after{transform:rotate(-135deg);margin-bottom:-2px}
+.sub-body{padding:0 15px 14px}
+.sub-body h4{margin:16px 0 4px;font-size:.92rem}
+.sub-body .hint{margin:0 0 10px}
+.archive-folder>summary{list-style:none;cursor:pointer;padding:13px 15px;background:#fff;border:1px solid var(--line);border-radius:12px;margin:0}
+.archive-folder>summary::-webkit-details-marker{display:none}
+.archive-folder[open]>summary{margin-bottom:10px}
