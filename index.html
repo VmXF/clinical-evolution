@@ -25,6 +25,7 @@
     <main>
       <div id="managerHome">
         <p id="todayLine" class="today-line"></p>
+        <p id="syncStatus" class="sync-status" hidden></p>
 
         <div class="manager-stats">
           <div class="manager-stat">
@@ -70,6 +71,27 @@
               <button id="restoreButton" class="secondary" type="button">Restaurar backup</button>
               <input id="restoreInput" type="file" accept="application/json,.json" hidden>
             </div>
+
+            <section class="backup-panel sync-panel" id="syncPanel" aria-label="Sincronização entre aparelhos">
+              <h3>Sincronização (Google Drive)</h3>
+              <p class="hint">Mantém PC, tablet e celular iguais, usando um arquivo no seu próprio Drive. <span id="syncPanelStatus"></span></p>
+              <label class="sync-field">Endereço do script (termina em /exec) ou código de pareamento
+                <input id="syncUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
+              </label>
+              <label class="sync-field">Senha (16+ caracteres)
+                <input id="syncSecret" type="password" autocomplete="off">
+              </label>
+              <div class="home-actions" id="syncOffActions">
+                <button id="syncGenSecret" class="secondary" type="button">1. Gerar senha</button>
+                <button id="syncCopyScript" class="secondary" type="button">2. Copiar script</button>
+                <button id="syncSave" class="primary" type="button">3. Conectar</button>
+              </div>
+              <div class="home-actions" id="syncOnActions" hidden>
+                <button id="syncNow" class="primary" type="button">Sincronizar agora</button>
+                <button id="syncCopyPair" class="secondary" type="button">Copiar código de pareamento</button>
+                <button id="syncOff" class="secondary" type="button">Desativar</button>
+              </div>
+            </section>
 
             <section class="backup-panel export-panel" aria-label="Salvar arquivos exportados">
               <h3>Onde salvar os arquivos exportados (.docx e .xlsx)</h3>
@@ -464,5 +486,6 @@
     <script src="xlsx-export.js"></script>
     <script src="manager.js"></script>
     <script src="prescricao.js"></script>
+    <script src="sync.js"></script>
   </body>
 </html>
