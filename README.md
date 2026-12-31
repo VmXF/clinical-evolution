@@ -100,3 +100,18 @@ A biblioteca sugerida inclui tipos de dieta, medicações comuns de enfermaria, 
 - O Chrome normalmente **não aceita .docx/.xlsx no compartilhamento do sistema**, e um link `mailto:` não anexa arquivos. Por isso o envio por e-mail funciona assim: o app salva os arquivos e mostra o botão **Abrir e-mail**, que abre o Gmail com destinatário, assunto e texto preenchidos; você anexa os arquivos pelo clipe.
 - Em *Backup e configurações → Onde salvar os arquivos exportados* há quatro modos: **Padrão** (compartilhar se o celular aceitar; senão baixa), **Perguntar** a cada vez, **Pasta fixa** (escolhida uma vez) e **Baixar direto**. Vale para a evolução (.docx), a prescrição (.xlsx) e o envio por e-mail.
 - Escolher pasta depende do Chrome (File System Access). No Android não é possível escolher a pasta Downloads inteira: crie uma pasta própria.
+
+## Sincronização entre aparelhos via Google Drive (v28, opcional)
+
+Mantém PC, tablet e celular iguais. Os dados vão para um arquivo no **seu** Drive, por um script do Google (Apps Script) que só você controla. Sem configurar, o app não envia nada.
+
+**Configurar (uma vez):**
+1. No app: *Backup e configurações → Sincronização*. Toque em **1. Gerar senha** e depois **2. Copiar script**.
+2. Abra https://script.google.com → **Novo projeto** → apague o conteúdo e cole o script → salve.
+3. **Implantar → Nova implantação → App da Web**. *Executar como:* **Eu**. *Quem pode acessar:* **Qualquer pessoa** (a proteção é a senha longa). Implante e autorize (aparece "app não verificado": *Avançado → Acessar (não seguro)*; é o seu próprio script).
+4. Copie o endereço que termina em `/exec`, cole no app e toque em **3. Conectar**.
+5. Nos outros aparelhos: no primeiro, toque em **Copiar código de pareamento**, cole no campo do endereço do outro e toque em **Conectar**.
+
+**Como funciona:** sincroniza ao abrir, ao voltar ao app, ~6 s depois de salvar, a cada ~90 s e pelo botão. Cada paciente, evolução, pendência, conduta, ATB e prescrição é um registro com data de alteração; vale o mais recente. Exclusões também sincronizam. Telas de edição abertas (gerador, prescrição, janelas) nunca são sobrescritas.
+
+**Cuidados:** relógio do aparelho em horário automático; a senha não vai no backup; o script guarda um backup extra do arquivo a cada 6 h. Dados de pacientes no Drive: confira a norma do hospital/LGPD (prefira iniciais + leito).
