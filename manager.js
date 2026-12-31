@@ -268,6 +268,7 @@
       transaction.objectStore(STORE_NAME).put(state, STATE_KEY);
       transaction.oncomplete = () => {
         resolve();
+        window.dispatchEvent(new Event("app:persisted"));
         scheduleExternalBackup();
       };
       transaction.onerror = () => reject(transaction.error || new Error("Falha ao gravar os dados locais."));
@@ -2162,7 +2163,15 @@
     getPatient, persist, showModal, closeModal, showToast, showScreen, openPatient,
     localISO, fmtDate, toShortDate, toDayMonth, parseISO, uid, dayNumber,
     latestEvolution, antibioticEntries,
-    openEmailDialog, clinicEmails, defaultClinics: DEFAULT_CLINICS
+    openEmailDialog, clinicEmails, defaultClinics: DEFAULT_CLINICS,
+    ready: false,
+    refreshView() {
+      renderHome();
+      if (!$("#patientScreen").hidden) {
+        const patient = getPatient(currentPatientId);
+        if (patient) renderPatient(patient); else { currentPatientId = null; showScreen("home"); }
+      }
+    }
   };
 
   async function init() {
@@ -2184,6 +2193,8 @@
       updateExternalBackupUI();
       renderHome();
       showScreen("home");
+      window.AppBridge.ready = true;
+      window.dispatchEvent(new Event("app:ready"));
 
       if (location.protocol === "file:") {
         $("#storageNotice").textContent = "Arquivo local: armazenamento e acesso a arquivos dependem do navegador. Use o site HTTPS instalado como PWA.";
