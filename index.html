@@ -64,64 +64,69 @@
         <div id="archivedPatients" class="archived-section" hidden></div>
 
         <details class="drawer" id="backupDrawer">
-          <summary><span>Backup e configurações</span><small>Exportar, restaurar, automático</small></summary>
+          <summary><span>Configurações</span><small>Sincronização, backup, arquivos</small></summary>
           <div class="drawer-content">
-            <div class="home-actions">
-              <button id="backupButton" class="secondary" type="button">Exportar backup manual</button>
-              <button id="restoreButton" class="secondary" type="button">Restaurar backup</button>
-              <input id="restoreInput" type="file" accept="application/json,.json" hidden>
-            </div>
 
-            <section class="backup-panel sync-panel" id="syncPanel" aria-label="Sincronização entre aparelhos">
-              <h3>Sincronização (Google Drive)</h3>
-              <p class="hint">Mantém PC, tablet e celular iguais, usando um arquivo no seu próprio Drive. <span id="syncPanelStatus"></span></p>
-              <label class="sync-field">Endereço do script (termina em /exec) ou código de pareamento
-                <input id="syncUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
-              </label>
-              <label class="sync-field">Senha (16+ caracteres)
-                <input id="syncSecret" type="password" autocomplete="off">
-              </label>
-              <div class="home-actions" id="syncOffActions">
-                <button id="syncGenSecret" class="secondary" type="button">1. Gerar senha</button>
-                <button id="syncCopyScript" class="secondary" type="button">2. Copiar script</button>
-                <button id="syncSave" class="primary" type="button">3. Conectar</button>
-              </div>
-              <div class="home-actions" id="syncOnActions" hidden>
-                <button id="syncNow" class="primary" type="button">Sincronizar agora</button>
-                <button id="syncCopyPair" class="secondary" type="button">Copiar código de pareamento</button>
-                <button id="syncOff" class="secondary" type="button">Desativar</button>
-              </div>
-            </section>
+            <details class="sub-drawer" id="syncDrawer">
+              <summary>Sincronização com Google Drive</summary>
+              <section class="sub-body sync-panel" id="syncPanel" aria-label="Sincronização entre aparelhos">
+                <p class="hint">Mantém PC, tablet e celular iguais, usando um arquivo no seu Drive. <span id="syncPanelStatus"></span></p>
+                <label class="sync-field">Endereço do script (/exec) ou código de pareamento
+                  <input id="syncUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
+                </label>
+                <label class="sync-field">Senha (16+ caracteres)
+                  <input id="syncSecret" type="password" autocomplete="off">
+                </label>
+                <div class="home-actions" id="syncOffActions">
+                  <button id="syncGenSecret" class="secondary" type="button">1. Gerar senha</button>
+                  <button id="syncCopyScript" class="secondary" type="button">2. Copiar script</button>
+                  <button id="syncSave" class="primary" type="button">3. Conectar</button>
+                </div>
+                <div class="home-actions" id="syncOnActions" hidden>
+                  <button id="syncNow" class="primary" type="button">Sincronizar agora</button>
+                  <button id="syncCopyPair" class="secondary" type="button">Copiar código de pareamento</button>
+                  <button id="syncOff" class="secondary" type="button">Desativar</button>
+                </div>
+              </section>
+            </details>
 
-            <section class="backup-panel export-panel" aria-label="Salvar arquivos exportados">
-              <h3>Onde salvar os arquivos exportados (.docx e .xlsx)</h3>
-              <label class="export-opt"><input type="radio" name="exportMode" value="share"> <span><b>Padrão</b> — tenta o compartilhamento do celular; se não aceitar o arquivo, baixa para Downloads</span></label>
-              <label class="export-opt"><input type="radio" name="exportMode" value="ask"> <span><b>Perguntar</b> onde salvar a cada exportação</span></label>
-              <label class="export-opt"><input type="radio" name="exportMode" value="folder"> <span><b>Pasta fixa</b> — tudo salvo na mesma pasta que você escolher</span></label>
-              <label class="export-opt"><input type="radio" name="exportMode" value="download"> <span><b>Baixar direto</b> para Downloads</span></label>
-              <div class="backup-actions">
-                <button id="exportFolderButton" class="secondary" type="button">Escolher pasta fixa</button>
-              </div>
-              <p id="exportFolderStatus" class="backup-status" data-status="off"></p>
-              <p class="hint">Dica: crie uma pasta (ex.: "Minha Enfermaria" em Documentos) e escolha-a aqui. O Android não permite escolher a pasta Downloads inteira. Este recurso depende do Chrome.</p>
-            </section>
+            <details class="sub-drawer" id="backupSubDrawer">
+              <summary>Backup dos dados</summary>
+              <section class="sub-body" aria-label="Backup dos dados">
+                <div class="home-actions">
+                  <button id="backupButton" class="secondary" type="button">Exportar backup</button>
+                  <button id="restoreButton" class="secondary" type="button">Restaurar backup</button>
+                  <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+                </div>
+                <h4>Backup automático em arquivo</h4>
+                <p class="hint">O app atualiza um arquivo JSON da sua escolha após cada alteração.</p>
+                <div class="backup-actions">
+                  <button id="configureExternalBackupButton" class="primary" type="button">Configurar backup automático</button>
+                  <button id="changeExternalBackupButton" class="secondary" type="button" hidden>Alterar arquivo</button>
+                </div>
+                <p id="externalBackupNotice" class="backup-status" data-status="off">Nenhum arquivo externo configurado.</p>
+                <div class="backup-local-protection">
+                  <p id="storageNotice" class="backup-status" data-status="pending">Verificando proteção do armazenamento local…</p>
+                  <button id="protectStorageButton" class="small secondary" type="button" hidden>Tentar proteger armazenamento local</button>
+                </div>
+              </section>
+            </details>
 
-            <section class="backup-panel" aria-label="Proteção e backup dos dados">
-              <h3>Backup externo automático</h3>
-              <p class="hint">Escolha um arquivo JSON em uma pasta do celular. O aplicativo atualizará esse arquivo após cada alteração enquanto a permissão estiver ativa. Ao reabrir o PWA, o Chrome pode exigir nova autorização pelo botão abaixo.</p>
+            <details class="sub-drawer" id="exportSubDrawer">
+              <summary>Onde salvar .docx e .xlsx</summary>
+              <section class="sub-body export-panel" aria-label="Salvar arquivos exportados">
+                <label class="export-opt"><input type="radio" name="exportMode" value="share"> <span><b>Padrão</b> — compartilhamento do celular ou Downloads</span></label>
+                <label class="export-opt"><input type="radio" name="exportMode" value="ask"> <span><b>Perguntar</b> a cada exportação</span></label>
+                <label class="export-opt"><input type="radio" name="exportMode" value="folder"> <span><b>Pasta fixa</b> que você escolher</span></label>
+                <label class="export-opt"><input type="radio" name="exportMode" value="download"> <span><b>Baixar direto</b> para Downloads</span></label>
+                <div class="backup-actions">
+                  <button id="exportFolderButton" class="secondary" type="button">Escolher pasta fixa</button>
+                </div>
+                <p id="exportFolderStatus" class="backup-status" data-status="off"></p>
+                <p class="hint">Crie uma pasta (ex.: "Minha Enfermaria") e escolha-a aqui; o Android não aceita a pasta Downloads inteira. Depende do Chrome.</p>
+              </section>
+            </details>
 
-              <div class="backup-actions">
-                <button id="configureExternalBackupButton" class="primary" type="button">Configurar backup automático</button>
-                <button id="changeExternalBackupButton" class="secondary" type="button" hidden>Alterar arquivo</button>
-              </div>
-
-              <p id="externalBackupNotice" class="backup-status" data-status="off">Nenhum arquivo externo configurado.</p>
-
-              <div class="backup-local-protection">
-                <p id="storageNotice" class="backup-status" data-status="pending">Verificando proteção do armazenamento local…</p>
-                <button id="protectStorageButton" class="small secondary" type="button" hidden>Tentar proteger armazenamento local</button>
-              </div>
-            </section>
           </div>
         </details>
       </div>
@@ -152,7 +157,7 @@
           </div>
         </div>
 
-        <details class="collapsible-section patient-sheet" id="patientSheet" open>
+        <details class="collapsible-section patient-sheet" id="patientSheet">
           <summary>
             <span class="collapsible-summary-title">Ficha do paciente</span>
             <span id="patientSheetMeta" class="collapsible-summary-meta"></span>
