@@ -458,3 +458,9 @@ section.collapsible.collapsed{padding-top:14px;padding-bottom:14px}
 .export-opt input{width:20px;height:20px;margin:2px 0 0;flex:none}
 .email-files{margin:6px 0 10px;padding-left:20px;font-size:.88rem;word-break:break-word}
 .email-open-link{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:14px;background:var(--brand,#0f766e);color:#fff;font-weight:700;text-decoration:none;margin:8px 0}
+
+/* Sincronização */
+.sync-status{margin:-4px 0 10px;font-size:.82rem;color:var(--muted,#667085)}
+.sync-status[data-kind="error"]{color:#b42318}
+.sync-panel .sync-field{display:block;margin:0 0 10px;font-size:.85rem}
+.sync-panel .sync-field input{display:block;width:100%;margin-top:4px;padding:10px;border:1px solid #d0d5dd;border-radius:10px;font:inherit;box-sizing:border-box}
