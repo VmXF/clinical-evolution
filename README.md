@@ -115,3 +115,9 @@ Mantém PC, tablet e celular iguais. Os dados vão para um arquivo no **seu** Dr
 **Como funciona:** sincroniza ao abrir, ao voltar ao app, ~6 s depois de salvar, a cada ~90 s e pelo botão. Cada paciente, evolução, pendência, conduta, ATB e prescrição é um registro com data de alteração; vale o mais recente. Exclusões também sincronizam. Telas de edição abertas (gerador, prescrição, janelas) nunca são sobrescritas.
 
 **Cuidados:** relógio do aparelho em horário automático; a senha não vai no backup; o script guarda um backup extra do arquivo a cada 6 h. Dados de pacientes no Drive: confira a norma do hospital/LGPD (prefira iniciais + leito).
+
+## v29: tudo recolhido, configurações enxutas, leitos 431 e 631
+
+- A tela inicial abre com tudo recolhido: leitos vagos, Altas (e os meses dentro), Configurações. Na tela do paciente, a ficha também abre recolhida. O que você abrir permanece aberto enquanto a tela é atualizada (por exemplo, por uma sincronização).
+- *Configurações* agora tem três blocos recolhidos: Sincronização com Google Drive, Backup dos dados (manual e automático) e Onde salvar .docx e .xlsx.
+- Leitos 431 (CMM) e 631 (CMF) incluídos; quem já usa o app recebe os dois automaticamente, uma única vez.
